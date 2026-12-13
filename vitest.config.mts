@@ -10,6 +10,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    setupFiles: ["./vitest.setup.ts"],
     clearMocks: true,
+    testTimeout: 15_000,
+    hookTimeout: 30_000,
   },
 });

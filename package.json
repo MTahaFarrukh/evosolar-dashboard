@@ -15,7 +15,8 @@
     "db:seed": "prisma db seed",
     "worker": "tsx worker/index.ts",
     "sync:once": "tsx worker/sync-once.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:db:setup": "node scripts/test-db.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

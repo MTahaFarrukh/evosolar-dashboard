@@ -63,8 +63,26 @@ Open http://localhost:3000 and log in with `SEED_ADMIN_EMAIL` /
 | `npm run worker` | Sync worker + cron loop |
 | `npm run sync:once` | Run one sync immediately |
 | `npm run test` | Vitest test suite |
+| `npm run test:db:setup` | Apply migrations to the test database |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript |
+
+## Tests
+
+`npm test` runs the unit tests and, when configured, the tenant-isolation
+integration test against a real Postgres database. Use a separate database
+from development or production:
+
+1. Create an empty database (for example `evosolar_test`).
+2. Create a gitignored `.env.test` file with
+   `TEST_DATABASE_URL="postgresql://..."`.
+3. Run `npm run test:db:setup` once to apply migrations.
+4. Run `npm test`.
+
+Without `TEST_DATABASE_URL`, the database integration test is skipped and the
+unit tests still run. The isolation test creates two clients, their users and
+plants, and verifies that client-scoped reads never return another tenant's
+data.
 
 ## Worker
 
