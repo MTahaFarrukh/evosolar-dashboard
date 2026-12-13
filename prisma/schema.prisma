@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  CLIENT
+}
+
+enum Platform {
+  FUSIONSOLAR
+  SOLIS
+  GOODWE
+}
+
+enum ConnectionStatus {
+  OK
+  AUTH_ERROR
+  RATE_LIMITED
+  ERROR
+}
+
+enum HealthStatus {
+  ONLINE
+  OFFLINE
+  FAULT
+  UNKNOWN
+}
+
+enum AlarmSeverity {
+  CRITICAL
+  WARNING
+  INFO
+}
+
+model Client {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  users  User[]
+  plants Plant[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         Role
+  clientId     String?
+  createdAt    DateTime @default(now())
+
+  client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([clientId])
+}
+
+model Connection {
+  id             String           @id @default(cuid())
+  platform       Platform
+  label          String
+  region         String?
+  baseUrl        String?
+  credentialsEnc String
+  status         ConnectionStatus @default(OK)
+  lastSyncAt     DateTime?
+  lastError      String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  plants Plant[]
+
+  @@index([platform])
+}
+
+model Plant {
+  id           String  @id @default(cuid())
+  connectionId String
+  externalCode String
+  name         String
+  capacityKwp  Float?
+  latitude     Float?
+  longitude    Float?
+  timezone     String  @default("Asia/Karachi")
+  clientId     String?
+
+  connection Connection  @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  client     Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  readings   Reading[]
+  dailyStats DailyStat[]
+  alarms     Alarm[]
+
+  @@unique([connectionId, externalCode])
+  @@index([clientId])
+}
+
+model Reading {
+  id              String       @id @default(cuid())
+  plantId         String
+  ts              DateTime
+  energyTodayKwh  Float
+  energyMonthKwh  Float
+  energyTotalKwh  Float
+  powerKw         Float?
+  health          HealthStatus @default(UNKNOWN)
+  raw             Json
+
+  plant Plant @relation(fields: [plantId], references: [id], onDelete: Cascade)
+
+  @@index([plantId, ts])
+}
+
+model DailyStat {
+  id            String   @id @default(cuid())
+  plantId       String
+  date          DateTime @db.Date
+  energyKwh     Float
+  specificYield Float?
+
+  plant Plant @relation(fields: [plantId], references: [id], onDelete: Cascade)
+
+  @@unique([plantId, date])
+  @@index([plantId, date])
+}
+
+model Alarm {
+  id         String        @id @default(cuid())
+  plantId    String
+  externalId String
+  severity   AlarmSeverity
+  message    String
+  device     String?
+  raisedAt   DateTime
+  resolvedAt DateTime?
+  raw        Json
+
+  plant Plant @relation(fields: [plantId], references: [id], onDelete: Cascade)
+
+  @@unique([plantId, externalId])
+  @@index([plantId, raisedAt])
+}

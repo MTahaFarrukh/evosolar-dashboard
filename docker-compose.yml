@@ -1,0 +1,22 @@
+# Optional local Postgres alternative. Supabase is the default (see README).
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: evosolar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: evosolar
+      POSTGRES_PASSWORD: evosolar
+      POSTGRES_DB: evosolar
+    ports:
+      - "5432:5432"
+    volumes:
+      - evosolar_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evosolar -d evosolar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  evosolar_pgdata:
