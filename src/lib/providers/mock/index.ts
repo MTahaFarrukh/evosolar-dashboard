@@ -184,75 +184,44 @@ export class MockAdapter implements ProviderAdapter {
     plant: GeneratedPlant,
     now: Date,
   ): NormalizedReading[] {
-    const { year, month, day, hours } = karachiDateParts(now);
-    const dayStart = Date.UTC(year, month, day) - KARACHI_OFFSET_MS;
-    const dayKey = localDayKey(now);
-    const rng = mulberry32(
-      hashString(`${plant.externalCode}:${dayKey}:weather`),
-    );
-    const weatherFactor = 0.68 + rng() * 0.28;
-    const usableCapacity = plant.capacityKwp > 0 ? plant.capacityKwp : 6;
-    const dailyEstimate = usableCapacity * 4.9 * weatherFactor;
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-    let energyToday = 0;
-    const slots: NormalizedReading[] = [];
+    return [
+      ...this.generateCompletedDay(plant, yesterday),
+      ...this.generateCurrentDay(plant, now),
+    ];
+  }
 
-    for (let offset = 6 * 60 * 60 * 1000; offset <= hours * 60 * 60 * 1000; offset += SLOT_MS) {
-      const slotTs = dayStart + offset;
-      if (slotTs > now.getTime()) break;
+  private generateCompletedDay(
+    plant: GeneratedPlant,
+    dayRef: Date,
+  ): NormalizedReading[] {
+    return this.generateDaySlots(plant, dayRef, 18.5).readings;
+  }
 
-      const slotHour = offset / (60 * 60 * 1000);
-      const powerKw = this.powerAt(
-        plant,
-        slotHour,
-        usableCapacity,
-        weatherFactor,
-      );
-      energyToday += powerKw * (SLOT_MS / (60 * 60 * 1000));
-
-      slots.push({
-        externalCode: plant.externalCode,
-        ts: new Date(slotTs),
-        energyTodayKwh: round2(energyToday),
-        energyMonthKwh: round2(
-          dailyEstimate * Math.max(day - 1, 0) + energyToday,
-        ),
-        energyTotalKwh: round2(
-          dailyEstimate * 365 * 2.2 + dailyEstimate * day,
-        ),
-        powerKw,
-        health: "ONLINE",
-        raw: {
-          mock: true,
-          slot: new Date(slotTs).toISOString(),
-          weatherFactor: round2(weatherFactor),
-        },
-      });
-    }
-
+  private generateCurrentDay(
+    plant: GeneratedPlant,
+    now: Date,
+  ): NormalizedReading[] {
+    const { hours } = karachiDateParts(now);
+    const slice = this.generateDaySlots(plant, now, Math.max(hours, 0));
+    const slots = slice.readings;
     const livePower =
       plant.health === "ONLINE"
-        ? this.powerAt(plant, hours, usableCapacity, weatherFactor)
+        ? this.powerAt(hours, slice.usableCapacity, slice.weatherFactor)
         : 0;
-    const lastTs =
-      slots.length > 0
-        ? new Date(
-            Math.max(slots[slots.length - 1]?.ts.getTime() ?? 0, now.getTime()),
-          )
-        : now;
-
-    if (livePower > 0 && plant.health === "ONLINE") {
-      energyToday += livePower * 0.05;
-    }
 
     const liveReading: NormalizedReading = {
       externalCode: plant.externalCode,
-      ts: lastTs,
-      energyTodayKwh: round2(energyToday),
+      ts: now,
+      energyTodayKwh: round2(slice.energyToday),
       energyMonthKwh: round2(
-        dailyEstimate * Math.max(day - 1, 0) + energyToday,
+        slice.dailyEstimate * Math.max(slice.dayOfMonth - 1, 0) +
+          slice.energyToday,
       ),
-      energyTotalKwh: round2(dailyEstimate * 365 * 2.2 + dailyEstimate * day),
+      energyTotalKwh: round2(
+        slice.dailyEstimate * 365 * 2.2 + slice.dailyEstimate * slice.dayOfMonth,
+      ),
       powerKw: round2(livePower),
       health: plant.health,
       raw: {
@@ -275,13 +244,79 @@ export class MockAdapter implements ProviderAdapter {
     return slots;
   }
 
-  private powerAt(
+  private generateDaySlots(
     plant: GeneratedPlant,
+    dayRef: Date,
+    endHour: number,
+  ): {
+    readings: NormalizedReading[];
+    energyToday: number;
+    usableCapacity: number;
+    weatherFactor: number;
+    dailyEstimate: number;
+    dayOfMonth: number;
+  } {
+    const { year, month, day } = karachiDateParts(dayRef);
+    const dayStart = Date.UTC(year, month, day) - KARACHI_OFFSET_MS;
+    const dayKey = localDayKey(dayRef);
+    const rng = mulberry32(
+      hashString(`${plant.externalCode}:${dayKey}:weather`),
+    );
+    const weatherFactor = 0.68 + rng() * 0.28;
+    const usableCapacity = plant.capacityKwp > 0 ? plant.capacityKwp : 6;
+    const dailyEstimate = usableCapacity * 4.9 * weatherFactor;
+
+    let energyToday = 0;
+    const readings: NormalizedReading[] = [];
+
+    for (
+      let offset = 6 * 60 * 60 * 1000;
+      offset <= endHour * 60 * 60 * 1000;
+      offset += SLOT_MS
+    ) {
+      const slotHour = offset / (60 * 60 * 1000);
+      const powerKw = this.powerAt(
+        slotHour,
+        usableCapacity,
+        weatherFactor,
+      );
+      energyToday += powerKw * (SLOT_MS / (60 * 60 * 1000));
+
+      readings.push({
+        externalCode: plant.externalCode,
+        ts: new Date(dayStart + offset),
+        energyTodayKwh: round2(energyToday),
+        energyMonthKwh: round2(
+          dailyEstimate * Math.max(day - 1, 0) + energyToday,
+        ),
+        energyTotalKwh: round2(
+          dailyEstimate * 365 * 2.2 + dailyEstimate * day,
+        ),
+        powerKw,
+        health: "ONLINE",
+        raw: {
+          mock: true,
+          slot: new Date(dayStart + offset).toISOString(),
+          weatherFactor: round2(weatherFactor),
+        },
+      });
+    }
+
+    return {
+      readings,
+      energyToday,
+      usableCapacity,
+      weatherFactor,
+      dailyEstimate,
+      dayOfMonth: day,
+    };
+  }
+
+  private powerAt(
     hour: number,
     usableCapacity: number,
     weatherFactor: number,
   ): number {
-    if (plant.health !== "ONLINE") return 0;
     if (hour < 6 || hour > 18.5) return 0;
     const sun = Math.sin((Math.PI * (hour - 6)) / 12.5);
     if (sun <= 0) return 0;

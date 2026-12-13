@@ -13,6 +13,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
+    "worker": "tsx worker/index.ts",
+    "sync:once": "tsx worker/sync-once.ts",
     "test": "vitest run"
   },
   "prisma": {
@@ -22,9 +24,11 @@
     "@prisma/client": "6.19.0",
     "bcryptjs": "^3.0.2",
     "clsx": "^2.1.1",
+    "dotenv": "^17.4.2",
     "motion": "^15.0.2",
     "next": "^15.5.29",
     "next-auth": "5.0.0-beta.32",
+    "node-cron": "^4.6.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "recharts": "^3.11.3",

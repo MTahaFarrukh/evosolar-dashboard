@@ -66,6 +66,20 @@ Open http://localhost:3000 and log in with `SEED_ADMIN_EMAIL` /
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript |
 
+## Worker
+
+Run `npm run worker` as a separate long-lived process (not inside a Vercel
+serverless function). In the `Asia/Karachi` timezone it:
+
+- syncs every connection and its plants every 10 minutes, pausing between
+  vendor API calls to stay within FusionSolar rate limits;
+- computes the previous day's `DailyStat` at 00:05;
+- purges raw `Reading` rows older than 60 days at 03:30, keeping daily stats
+  forever.
+
+Only the latest reading timestamp per plant is inserted, so repeated syncs are
+safe. Run `npm run sync:once` to trigger an immediate sync while developing.
+
 ## Environment
 
 See `.env.example` for all variables: `DATABASE_URL`, `DIRECT_URL`,
