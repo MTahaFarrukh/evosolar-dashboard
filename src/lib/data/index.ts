@@ -81,6 +81,7 @@ const plantSummarySelect = {
   timezone: true,
   clientId: true,
   client: { select: { name: true } },
+  connection: { select: { platform: true, label: true } },
   readings: {
     orderBy: { ts: "desc" },
     take: 1,
@@ -127,6 +128,8 @@ export type PlantSummary = {
   timezone: string;
   clientId: string | null;
   clientName: string | null;
+  platform: Platform;
+  connectionLabel: string;
   health: HealthStatus;
   powerKw: number | null;
   energyTodayKwh: number;
@@ -257,6 +260,8 @@ function mapPlantSummary(row: PlantSummaryRow, now: Date): PlantSummary {
     timezone: row.timezone,
     clientId: row.clientId,
     clientName: row.client?.name ?? null,
+    platform: row.connection.platform,
+    connectionLabel: row.connection.label,
     health: latest?.health ?? "UNKNOWN",
     powerKw: latest?.powerKw ?? null,
     energyTodayKwh: isToday ? (latest?.energyTodayKwh ?? 0) : 0,
@@ -359,12 +364,19 @@ export async function getPlantDetail(
 export async function getPlantReadings(
   scope: DataScope,
   plantId: string,
-  options: { now?: Date; days?: number; limit?: number } = {},
+  options: {
+    now?: Date;
+    days?: number;
+    limit?: number;
+    from?: Date;
+    to?: Date;
+  } = {},
 ): Promise<ReadingPoint[]> {
-  const now = options.now ?? new Date();
+  const now = options.to ?? options.now ?? new Date();
   const days = clamp(Math.trunc(options.days ?? 1), 1, 60);
   const limit = clamp(Math.trunc(options.limit ?? 1_000), 1, 5_000);
-  const start = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  const start =
+    options.from ?? new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 
   const rows = await prisma.reading.findMany({
     where: {

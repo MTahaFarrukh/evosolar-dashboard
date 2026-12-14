@@ -29,13 +29,27 @@ export function ConnectionForm() {
       <div>
         <h2 className="text-sm font-semibold text-white">Add connection</h2>
         <p className="mt-1 text-xs text-slate-500">
-          Phase 1 supports FusionSolar. Credentials are encrypted before they
-          are stored and are never shown again.
+          FusionSolar is available now. SolisCloud and GoodWe support is
+          coming soon. Credentials are encrypted before they are stored and are
+          never shown again.
         </p>
       </div>
 
       <div className="mt-5 space-y-4">
-        <input type="hidden" name="platform" value="FUSIONSOLAR" />
+        <label className="block text-xs font-medium text-slate-400">
+          Platform
+          <select
+            name="platform"
+            defaultValue="FUSIONSOLAR"
+            className={inputClass}
+          >
+            <option value="FUSIONSOLAR">FusionSolar</option>
+            <option value="SOLIS" disabled>
+              SolisCloud (coming soon)
+            </option>
+            <option value="GOODWE" disabled>GoodWe (coming soon)</option>
+          </select>
+        </label>
 
         <label className="block text-xs font-medium text-slate-400">
           Label

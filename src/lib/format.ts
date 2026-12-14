@@ -1,3 +1,5 @@
+import type { Platform } from "@prisma/client";
+
 const numberFormatter = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
 });
@@ -22,6 +24,28 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   year: "numeric",
 });
+
+const dateKeyFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "short",
+});
+
+export const PLATFORM_LABELS: Record<Platform, string> = {
+  FUSIONSOLAR: "FusionSolar",
+  SOLIS: "SolisCloud",
+  GOODWE: "GoodWe",
+};
+
+export function formatPlatform(platform: Platform): string {
+  return PLATFORM_LABELS[platform];
+}
+
+export function formatDateKey(key: string): string {
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
+  return dateKeyFormatter.format(date);
+}
 
 export function formatNumber(value: number): string {
   return numberFormatter.format(Number.isFinite(value) ? value : 0);

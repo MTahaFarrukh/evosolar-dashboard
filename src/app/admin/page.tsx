@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AlarmList } from "@/components/dashboard/alarm-list";
+import { PlantsTable } from "@/components/dashboard/plants-table";
 import { RankingCard } from "@/components/dashboard/ranking-card";
 import { SummaryGrid } from "@/components/dashboard/summary-grid";
 import { ConnectionStatusBadge } from "@/components/ui/status-badges";
@@ -66,39 +67,48 @@ export default async function AdminOverviewPage() {
           }
         />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-          <RankingCard ranking={rankings.yesterday} />
+        <>
+          <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+            <RankingCard rankings={rankings} />
 
-          <section className="rounded-2xl border border-white/10 bg-navy-900 p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-white">
-                  Active alarms
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Unresolved issues across all plants
-                </p>
+            <section className="animate-card-in rounded-2xl border border-white/10 bg-navy-900 p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-white">
+                    Active alarms
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Unresolved issues across all plants
+                  </p>
+                </div>
+                <Link
+                  href="/admin/alarms"
+                  className="text-xs font-medium text-solar-300 transition-colors hover:text-solar-200"
+                >
+                  View all
+                </Link>
               </div>
-              <Link
-                href="/admin/alarms"
-                className="text-xs font-medium text-solar-300 transition-colors hover:text-solar-200"
-              >
-                View all
-              </Link>
-            </div>
-            <div className="mt-5">
-              <AlarmList
-                alarms={activeAlarms}
-                showClient
-                emptyTitle="Fleet is clear"
-                emptyDescription="No unresolved alarms across managed plants."
-              />
-            </div>
-          </section>
-        </div>
+              <div className="mt-5">
+                <AlarmList
+                  alarms={activeAlarms}
+                  showClient
+                  emptyTitle="Fleet is clear"
+                  emptyDescription="No unresolved alarms across managed plants."
+                />
+              </div>
+            </section>
+          </div>
+
+          <PlantsTable
+            plants={plants}
+            ranking={rankings.yesterday}
+            detailBasePath="/admin/plants"
+            showClient
+          />
+        </>
       )}
 
-      <section className="rounded-2xl border border-white/10 bg-navy-900 p-5">
+      <section className="animate-card-in rounded-2xl border border-white/10 bg-navy-900 p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-white">

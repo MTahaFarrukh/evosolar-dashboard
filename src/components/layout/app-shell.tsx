@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 
@@ -20,6 +23,18 @@ export function AppShell({
   roleLabel,
   children,
 }: AppShellProps) {
+  const pathname = usePathname();
+
+  function isActive(href: string): boolean {
+    if (href === "/admin") return pathname === "/admin";
+    if (href === "/dashboard") {
+      return (
+        pathname === "/dashboard" || pathname.startsWith("/dashboard/")
+      );
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
+
   return (
     <div className="min-h-screen bg-navy-950">
       <div
@@ -40,7 +55,12 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="rounded-lg px-3 py-2 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
+                  aria-current={isActive(item.href) ? "page" : undefined}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    isActive(item.href)
+                      ? "bg-white/5 text-white"
+                      : "text-slate-400 hover:bg-white/5 hover:text-white"
+                  }`}
                 >
                   {item.label}
                 </Link>
@@ -64,7 +84,12 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
-              className="whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-slate-400 transition-colors hover:bg-white/5 hover:text-white"
+              aria-current={isActive(item.href) ? "page" : undefined}
+              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                isActive(item.href)
+                  ? "bg-white/5 text-white"
+                  : "text-slate-400 hover:bg-white/5 hover:text-white"
+              }`}
             >
               {item.label}
             </Link>

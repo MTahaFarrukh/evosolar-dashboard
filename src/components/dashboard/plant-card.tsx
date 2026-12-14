@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { PlantSummary } from "@/lib/data";
 import {
   formatDateTime,
@@ -9,13 +10,21 @@ import { HealthBadge } from "@/components/ui/status-badges";
 
 export function PlantCard({
   plant,
+  href,
   showClient = false,
+  delay = 0,
 }: {
   plant: PlantSummary;
+  href: string;
   showClient?: boolean;
+  delay?: number;
 }) {
   return (
-    <article className="group relative overflow-hidden rounded-2xl border border-white/10 bg-navy-900 p-5 transition-colors hover:border-white/20">
+    <Link
+      href={href}
+      style={{ animationDelay: `${delay}ms` }}
+      className="animate-card-in group relative block overflow-hidden rounded-2xl border border-white/10 bg-navy-900 p-5 transition-colors hover:border-solar-400/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-solar-400/60"
+    >
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(ellipse_at_top,_rgba(245,158,11,0.10),_transparent_70%)]"
@@ -82,7 +91,11 @@ export function PlantCard({
             </dd>
           </div>
         </dl>
+
+        <p className="mt-4 text-[11px] font-medium text-slate-500 transition-colors group-hover:text-solar-300">
+          View details <span aria-hidden>→</span>
+        </p>
       </div>
-    </article>
+    </Link>
   );
 }

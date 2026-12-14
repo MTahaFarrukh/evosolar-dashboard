@@ -1,6 +1,6 @@
 import { requireAdminDataScope } from "@/lib/authz";
 import { listConnections } from "@/lib/data";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatPlatform } from "@/lib/format";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConnectionStatusBadge } from "@/components/ui/status-badges";
 import { ConnectionForm } from "./connection-form";
@@ -9,12 +9,6 @@ import { ConnectionActions } from "./connection-actions";
 export const metadata = {
   title: "Connections",
 };
-
-const platformLabels = {
-  FUSIONSOLAR: "FusionSolar",
-  SOLIS: "SolisCloud",
-  GOODWE: "GoodWe",
-} as const;
 
 export default async function ConnectionsPage() {
   const scope = await requireAdminDataScope();
@@ -54,7 +48,7 @@ export default async function ConnectionsPage() {
                       <ConnectionStatusBadge status={connection.status} />
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
-                      {platformLabels[connection.platform]} ·{" "}
+                      {formatPlatform(connection.platform)} ·{" "}
                       {connection.region ?? "global endpoint"} ·{" "}
                       {connection.plantCount} plant
                       {connection.plantCount === 1 ? "" : "s"}

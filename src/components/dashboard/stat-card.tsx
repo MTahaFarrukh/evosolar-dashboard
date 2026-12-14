@@ -21,14 +21,24 @@ export function StatCard({
   value,
   hint,
   tone = "solar",
+  delay = 0,
+  className,
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   hint?: string;
   tone?: StatTone;
+  delay?: number;
+  className?: string;
 }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-navy-900 p-5">
+    <div
+      className={cn(
+        "animate-card-in relative overflow-hidden rounded-2xl border border-white/10 bg-navy-900 p-5",
+        className,
+      )}
+      style={{ animationDelay: `${delay}ms` }}
+    >
       <div
         aria-hidden
         className={cn(

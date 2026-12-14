@@ -82,9 +82,12 @@ export default async function AdminPlantsPage() {
                 {plants.map((plant) => (
                   <tr key={plant.id} className="align-top">
                     <td className="px-4 py-4">
-                      <p className="font-medium text-slate-200">
+                      <Link
+                        href={`/admin/plants/${plant.id}`}
+                        className="font-medium text-slate-200 transition-colors hover:text-solar-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-solar-400/60"
+                      >
                         {plant.name}
-                      </p>
+                      </Link>
                       <p className="mt-0.5 text-xs text-slate-500">
                         {plant.externalCode}
                       </p>

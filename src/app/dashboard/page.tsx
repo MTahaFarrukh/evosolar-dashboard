@@ -1,5 +1,6 @@
 import { AlarmList } from "@/components/dashboard/alarm-list";
 import { PlantCard } from "@/components/dashboard/plant-card";
+import { PlantsTable } from "@/components/dashboard/plants-table";
 import { RankingCard } from "@/components/dashboard/ranking-card";
 import { SummaryGrid } from "@/components/dashboard/summary-grid";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -58,16 +59,21 @@ export default async function ClientDashboardPage() {
               </p>
             </div>
             <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {plants.map((plant) => (
-                <PlantCard key={plant.id} plant={plant} />
+              {plants.map((plant, index) => (
+                <PlantCard
+                  key={plant.id}
+                  plant={plant}
+                  href={`/dashboard/plants/${plant.id}`}
+                  delay={index * 50}
+                />
               ))}
             </div>
           </section>
 
           <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-            <RankingCard ranking={rankings.yesterday} />
+            <RankingCard rankings={rankings} />
 
-            <section className="rounded-2xl border border-white/10 bg-navy-900 p-5">
+            <section className="animate-card-in rounded-2xl border border-white/10 bg-navy-900 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-white">
@@ -87,6 +93,13 @@ export default async function ClientDashboardPage() {
               </div>
             </section>
           </div>
+
+          <PlantsTable
+            plants={plants}
+            ranking={rankings.yesterday}
+            detailBasePath="/dashboard/plants"
+            title="Plant performance"
+          />
         </>
       )}
     </div>
