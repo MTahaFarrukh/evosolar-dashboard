@@ -28,3 +28,24 @@ export async function currentDataScope(): Promise<DataScope> {
 
   return { role: "CLIENT", clientId: user.clientId };
 }
+
+export async function requireAdminDataScope(): Promise<{
+  role: "ADMIN";
+}> {
+  const scope = await currentDataScope();
+  if (scope.role !== "ADMIN") {
+    redirect("/dashboard");
+  }
+  return scope;
+}
+
+export async function requireClientDataScope(): Promise<{
+  role: "CLIENT";
+  clientId: string;
+}> {
+  const scope = await currentDataScope();
+  if (scope.role !== "CLIENT") {
+    redirect("/admin");
+  }
+  return scope;
+}

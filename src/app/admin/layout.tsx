@@ -4,8 +4,9 @@ import { requireAdminSession } from "@/lib/session";
 const nav = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/plants", label: "Plants" },
-  { href: "/admin/connections", label: "Connections" },
+  { href: "/admin/alarms", label: "Alarms" },
   { href: "/admin/clients", label: "Clients" },
+  { href: "/admin/connections", label: "Connections" },
 ];
 
 export default async function AdminLayout({

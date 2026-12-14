@@ -62,7 +62,7 @@ function plantRelationWhere(
   return Object.keys(where).length > 0 ? { plant: where } : {};
 }
 
-function assertAdminScope(scope: DataScope): void {
+export function assertAdminScope(scope: DataScope): void {
   if ((scope as { role?: unknown }).role !== "ADMIN") {
     throw new DataAccessError("Admin access required");
   }
@@ -228,6 +228,7 @@ export type ClientListItem = {
   plantCount: number;
   userCount: number;
   users: Array<{ id: string; email: string }>;
+  plants: Array<{ id: string; name: string; externalCode: string }>;
 };
 
 function readingIsToday(
@@ -645,6 +646,10 @@ export async function listClients(
         orderBy: { email: "asc" },
         select: { id: true, email: true },
       },
+      plants: {
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, externalCode: true },
+      },
       _count: {
         select: { plants: true, users: true },
       },
@@ -658,6 +663,7 @@ export async function listClients(
     plantCount: row._count.plants,
     userCount: row._count.users,
     users: row.users,
+    plants: row.plants,
   }));
 }
 

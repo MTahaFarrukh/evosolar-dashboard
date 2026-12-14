@@ -1,0 +1,292 @@
+import { Prisma } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import { decryptJson, encryptJson } from "@/lib/encryption";
+import { prisma } from "@/lib/prisma";
+import {
+  clearProviderSession,
+  createProviderAdapter,
+} from "@/lib/providers";
+import {
+  ProviderAuthError,
+  ProviderRateLimitError,
+} from "@/lib/providers/types";
+import {
+  syncConnection,
+  type SyncOutcome,
+} from "@/lib/sync/sync";
+import { sanitizeSyncError } from "@/lib/sync/utils";
+import {
+  assertAdminScope,
+  DataAccessError,
+  type DataScope,
+} from "./index";
+
+const BCRYPT_ROUNDS = 12;
+
+export type CreateConnectionInput = {
+  platform: "FUSIONSOLAR";
+  label: string;
+  region: string | null;
+  baseUrl: string | null;
+  userName: string;
+  systemCode: string;
+};
+
+export type ConnectionTestResult = {
+  ok: boolean;
+  message: string;
+  plantCount?: number;
+};
+
+export type CreateClientInput = {
+  name: string;
+  email: string;
+  password: string;
+};
+
+function normalizeBaseUrl(value: string | null): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    throw new DataAccessError("Base URL is not a valid URL.");
+  }
+
+  const isLocal =
+    url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  const allowedProtocol =
+    url.protocol === "https:" ||
+    (isLocal && url.protocol === "http:");
+
+  if (!allowedProtocol) {
+    throw new DataAccessError("Base URL must use HTTPS.");
+  }
+
+  return trimmed.replace(/\/+$/, "");
+}
+
+function extractSecrets(credentials: unknown): string[] {
+  if (!credentials || typeof credentials !== "object") return [];
+  return Object.values(credentials as Record<string, unknown>).filter(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  );
+}
+
+export async function createConnection(
+  scope: DataScope,
+  input: CreateConnectionInput,
+): Promise<{ id: string; label: string }> {
+  assertAdminScope(scope);
+
+  const label = input.label.trim();
+  if (label.length < 2) {
+    throw new DataAccessError("Connection label is too short.");
+  }
+  if (!input.userName.trim() || !input.systemCode) {
+    throw new DataAccessError("FusionSolar username and system code are required.");
+  }
+
+  const connection = await prisma.connection.create({
+    data: {
+      platform: input.platform,
+      label,
+      region: input.region?.trim() || null,
+      baseUrl: normalizeBaseUrl(input.baseUrl),
+      credentialsEnc: encryptJson({
+        userName: input.userName.trim(),
+        systemCode: input.systemCode,
+      }),
+    },
+    select: { id: true, label: true },
+  });
+
+  return connection;
+}
+
+export async function testConnection(
+  scope: DataScope,
+  connectionId: string,
+): Promise<ConnectionTestResult> {
+  assertAdminScope(scope);
+
+  const connection = await prisma.connection.findUnique({
+    where: { id: connectionId },
+    select: {
+      id: true,
+      platform: true,
+      baseUrl: true,
+      credentialsEnc: true,
+    },
+  });
+
+  if (!connection) {
+    throw new DataAccessError("Connection not found.");
+  }
+
+  let secrets: string[] = [];
+
+  try {
+    const credentials = decryptJson<unknown>(connection.credentialsEnc);
+    secrets = extractSecrets(credentials);
+
+    const adapter = createProviderAdapter({
+      id: connection.id,
+      platform: connection.platform,
+      baseUrl: connection.baseUrl,
+      credentials,
+    });
+
+    const plants = await adapter.listPlants();
+
+    await prisma.connection.update({
+      where: { id: connection.id },
+      data: { status: "OK", lastError: null },
+    });
+
+    return {
+      ok: true,
+      plantCount: plants.length,
+      message:
+        plants.length === 0
+          ? "Connected, but this account returned no plants."
+          : `Connected. ${plants.length} plant${
+              plants.length === 1 ? "" : "s"
+            } found.`,
+    };
+  } catch (error) {
+    const status =
+      error instanceof ProviderAuthError
+        ? "AUTH_ERROR"
+        : error instanceof ProviderRateLimitError
+          ? "RATE_LIMITED"
+          : "ERROR";
+    const message = sanitizeSyncError(error, secrets);
+
+    if (error instanceof ProviderAuthError) {
+      clearProviderSession(connection.id);
+    }
+
+    await prisma.connection
+      .update({
+        where: { id: connection.id },
+        data: { status, lastError: message },
+      })
+      .catch(() => undefined);
+
+    return {
+      ok: false,
+      message:
+        status === "AUTH_ERROR"
+          ? "Authentication failed. Check the username and system code."
+          : status === "RATE_LIMITED"
+            ? "FusionSolar is rate limiting requests. Try again shortly."
+            : "Connection test failed. Check the endpoint and credentials.",
+    };
+  }
+}
+
+export async function syncConnectionNow(
+  scope: DataScope,
+  connectionId: string,
+): Promise<SyncOutcome> {
+  assertAdminScope(scope);
+
+  const connection = await prisma.connection.findUnique({
+    where: { id: connectionId },
+    select: { id: true },
+  });
+
+  if (!connection) {
+    throw new DataAccessError("Connection not found.");
+  }
+
+  return syncConnection(connection.id, { force: true });
+}
+
+export async function deleteConnection(
+  scope: DataScope,
+  connectionId: string,
+): Promise<void> {
+  assertAdminScope(scope);
+
+  const connection = await prisma.connection.findUnique({
+    where: { id: connectionId },
+    select: { id: true },
+  });
+
+  if (!connection) {
+    throw new DataAccessError("Connection not found.");
+  }
+
+  await prisma.connection.delete({ where: { id: connection.id } });
+}
+
+export async function createClientWithUser(
+  scope: DataScope,
+  input: CreateClientInput,
+): Promise<{ clientId: string; userId: string }> {
+  assertAdminScope(scope);
+
+  const name = input.name.trim();
+  const email = input.email.trim().toLowerCase();
+  if (name.length < 2) {
+    throw new DataAccessError("Client name is too short.");
+  }
+  if (input.password.length < 10) {
+    throw new DataAccessError("Password must be at least 10 characters.");
+  }
+
+  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const client = await tx.client.create({ data: { name } });
+      const user = await tx.user.create({
+        data: {
+          email,
+          passwordHash,
+          role: "CLIENT",
+          clientId: client.id,
+        },
+      });
+      return { clientId: client.id, userId: user.id };
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new DataAccessError("A user with that email already exists.");
+    }
+    throw error;
+  }
+}
+
+export async function assignPlantToClient(
+  scope: DataScope,
+  input: { plantId: string; clientId: string | null },
+): Promise<void> {
+  assertAdminScope(scope);
+
+  if (input.clientId) {
+    const client = await prisma.client.findUnique({
+      where: { id: input.clientId },
+      select: { id: true },
+    });
+    if (!client) {
+      throw new DataAccessError("Client not found.");
+    }
+  }
+
+  const result = await prisma.plant.updateMany({
+    where: { id: input.plantId },
+    data: { clientId: input.clientId },
+  });
+
+  if (result.count === 0) {
+    throw new DataAccessError("Plant not found.");
+  }
+}
