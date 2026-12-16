@@ -5,10 +5,13 @@ import { withDbRetry } from "@/lib/db-retry";
 import { prisma } from "@/lib/prisma";
 import { runDailyStatsForAllPlants } from "@/lib/sync/daily-stats";
 import { purgeExpiredReadings } from "@/lib/sync/retention";
+import { processNextVendorJob } from "@/lib/sync/vendor-jobs";
 import { syncAllConnections } from "@/lib/sync/sync";
 
 const TIMEZONE = "Asia/Karachi";
 let syncRunning = false;
+let jobRunning = false;
+let jobsRecovered = false;
 let inFlight = 0;
 
 function sleep(ms: number): Promise<void> {
@@ -59,7 +62,7 @@ function formatOutcome(outcome: {
 }
 
 async function runSync(trigger: string): Promise<void> {
-  if (syncRunning) {
+  if (syncRunning || jobRunning) {
     console.log(`[worker] sync still running; skipping ${trigger} trigger`);
     return;
   }
@@ -82,6 +85,27 @@ async function runSync(trigger: string): Promise<void> {
     syncRunning = false;
     inFlight -= 1;
     console.log(`[worker] sync finished (${trigger})`);
+  }
+}
+
+async function runVendorJobs(): Promise<void> {
+  if (syncRunning || jobRunning || shuttingDown) return;
+  jobRunning = true;
+  inFlight += 1;
+  try {
+    if (!jobsRecovered) {
+      await prisma.vendorJob.updateMany({
+        where: { status: "RUNNING" },
+        data: { status: "FAILED", message: "Worker restarted during this request. Please retry.", finishedAt: new Date() },
+      });
+      jobsRecovered = true;
+    }
+    while (!shuttingDown && await processNextVendorJob()) { /* drain queue */ }
+  } catch (error) {
+    logJobFailure("manual request", error);
+  } finally {
+    jobRunning = false;
+    inFlight -= 1;
   }
 }
 
@@ -143,7 +167,10 @@ const retentionTask = cron.schedule(
   },
 );
 
-const tasks = [syncTask, dailyStatsTask, retentionTask];
+const jobTask = cron.schedule("*/5 * * * * *", () => void runVendorJobs(), {
+  name: "evosolar-manual-jobs", timezone: TIMEZONE, noOverlap: true,
+});
+const tasks = [syncTask, dailyStatsTask, retentionTask, jobTask];
 
 console.log(
   `[worker] started; sync every 10 minutes, daily stats 00:05 ${TIMEZONE}, retention 03:30 ${TIMEZONE}`,
@@ -154,9 +181,10 @@ console.log(
     : "[worker] live providers enabled",
 );
 
-void runRetention("startup");
-
 let shuttingDown = false;
+
+void runVendorJobs();
+void runRetention("startup");
 
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;

@@ -4,10 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/lib/form-state";
 import {
-  backfillConnectionAction,
   deleteConnectionAction,
-  syncConnectionAction,
-  testConnectionAction,
+  enqueueConnectionJobAction,
+  getConnectionJobAction,
 } from "./actions";
 
 type PendingAction = "test" | "sync" | "backfill" | "delete" | null;
@@ -48,13 +47,27 @@ export function ConnectionActions({
     });
   }
 
+  async function queued(type: "TEST" | "SYNC" | "BACKFILL"): Promise<ActionResult> {
+    const queuedJob = await enqueueConnectionJobAction(connectionId, type);
+    if (!queuedJob.ok || !queuedJob.jobId) return queuedJob;
+    setResult({ ok: true, message: queuedJob.message });
+    for (let attempt = 0; attempt < 120; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const job = await getConnectionJobAction(queuedJob.jobId);
+      if (job.status === "SUCCEEDED" || job.status === "FAILED") {
+        return { ok: job.status === "SUCCEEDED", message: job.message ?? "Request finished." };
+      }
+    }
+    return { ok: false, message: "Still waiting for the worker. Check the connection before retrying." };
+  }
+
   return (
     <div className="mt-4">
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           disabled={isPending}
-          onClick={() => run("test", testConnectionAction)}
+          onClick={() => run("test", () => queued("TEST"))}
           className={buttonClass}
         >
           {pendingAction === "test" ? "Testing..." : "Test"}
@@ -62,7 +75,7 @@ export function ConnectionActions({
         <button
           type="button"
           disabled={isPending}
-          onClick={() => run("sync", syncConnectionAction)}
+          onClick={() => run("sync", () => queued("SYNC"))}
           className={buttonClass}
         >
           {pendingAction === "sync" ? "Syncing..." : "Sync now"}
@@ -71,7 +84,7 @@ export function ConnectionActions({
           type="button"
           disabled={isPending}
           title="Import the last 30 days of daily energy so rankings work from day one"
-          onClick={() => run("backfill", backfillConnectionAction)}
+          onClick={() => run("backfill", () => queued("BACKFILL"))}
           className={buttonClass}
         >
           {pendingAction === "backfill" ? "Importing..." : "Backfill history"}

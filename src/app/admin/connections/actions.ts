@@ -1,14 +1,13 @@
 "use server";
 
 import { z } from "zod";
+import type { VendorJobType } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { requireAdminDataScope } from "@/lib/authz";
 import { DataAccessError } from "@/lib/data";
 import {
-  backfillConnectionNow,
   createConnection,
   deleteConnection,
-  syncConnectionNow,
-  testConnection,
 } from "@/lib/data/admin";
 import type { ActionResult, FormState } from "@/lib/form-state";
 import { revalidateAdminViews } from "@/lib/revalidate";
@@ -87,112 +86,23 @@ export async function createConnectionAction(
   }
 }
 
-export async function testConnectionAction(
-  connectionId: string,
-): Promise<ActionResult> {
-  const scope = await requireAdminDataScope();
-
+export async function enqueueConnectionJobAction(connectionId: string, type: VendorJobType): Promise<{ ok: boolean; message: string; jobId?: string }> {
+  await requireAdminDataScope();
+  if (!connectionId || !["TEST", "SYNC", "BACKFILL"].includes(type)) {
+    return { ok: false, message: "Invalid request." };
+  }
   try {
-    const result = await testConnection(scope, connectionId);
-    revalidateAdminViews();
-    return { ok: result.ok, message: result.message };
-  } catch (error) {
-    if (error instanceof DataAccessError) {
-      return { ok: false, message: error.message };
-    }
-    return { ok: false, message: "Connection test could not run." };
+    const job = await prisma.vendorJob.create({ data: { connectionId, type }, select: { id: true } });
+    return { ok: true, message: "Queued. Waiting for the worker.", jobId: job.id };
+  } catch {
+    return { ok: false, message: "Could not queue the request. Another request may already be running." };
   }
 }
 
-export async function backfillConnectionAction(
-  connectionId: string,
-): Promise<ActionResult> {
-  const scope = await requireAdminDataScope();
-
-  try {
-    const outcome = await backfillConnectionNow(scope, connectionId);
-    revalidateAdminViews();
-
-    if (outcome.status === "OK") {
-      const total = outcome.created + outcome.corrected;
-      if (total === 0) {
-        return {
-          ok: true,
-          message:
-            "History is already complete. Nothing needed to be imported.",
-        };
-      }
-      return {
-        ok: true,
-        message: `History imported: ${outcome.created} new days and ${outcome.corrected} corrected days across ${outcome.plants} plants.`,
-      };
-    }
-
-    if (outcome.status === "DB_ERROR") {
-      return {
-        ok: false,
-        message:
-          "The database connection dropped. Nothing was lost; press Backfill history once more.",
-      };
-    }
-
-    return {
-      ok: false,
-      message:
-        outcome.error ??
-        "History could not be imported. Check the connection status and try again.",
-    };
-  } catch (error) {
-    if (error instanceof DataAccessError) {
-      return { ok: false, message: error.message };
-    }
-    return { ok: false, message: "History import could not run." };
-  }
-}
-
-export async function syncConnectionAction(
-  connectionId: string,
-): Promise<ActionResult> {
-  const scope = await requireAdminDataScope();
-
-  try {
-    const outcome = await syncConnectionNow(scope, connectionId);
-    revalidateAdminViews();
-
-    if (outcome.status === "OK") {
-      return {
-        ok: true,
-        message: `Sync complete: ${outcome.plants} plants, ${outcome.readings} new readings, ${outcome.alarms} alarms.`,
-      };
-    }
-
-    if (outcome.status === "DB_ERROR") {
-      return {
-        ok: false,
-        message:
-          "The database connection dropped during the sync. Nothing was marked as failed; press Sync now once more.",
-      };
-    }
-
-    if (outcome.status === "SKIPPED") {
-      return {
-        ok: false,
-        message: "Sync was skipped because this connection is not available.",
-      };
-    }
-
-    return {
-      ok: false,
-      message:
-        outcome.error ??
-        `Sync finished with status ${outcome.status.toLowerCase()}.`,
-    };
-  } catch (error) {
-    if (error instanceof DataAccessError) {
-      return { ok: false, message: error.message };
-    }
-    return { ok: false, message: "Sync could not run." };
-  }
+export async function getConnectionJobAction(jobId: string): Promise<{ status: string; message: string | null }> {
+  await requireAdminDataScope();
+  const job = await prisma.vendorJob.findUnique({ where: { id: jobId }, select: { status: true, message: true } });
+  return job ?? { status: "FAILED", message: "Request no longer exists." };
 }
 
 export async function deleteConnectionAction(

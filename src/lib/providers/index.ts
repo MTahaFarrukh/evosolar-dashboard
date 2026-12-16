@@ -63,6 +63,9 @@ export function createProviderAdapter(
     case "SOLIS":
       return new SolisAdapter();
     case "GOODWE":
+      if (mock) {
+        return new MockAdapter(connection.id);
+      }
       return new GoodWeAdapter();
     default: {
       const exhaustive: never = connection.platform;

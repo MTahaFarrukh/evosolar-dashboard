@@ -93,8 +93,8 @@ export default async function ConnectionsPage() {
               that disappear, and computes daily stats.
             </p>
             <p className="mt-2">
-              Manual Sync now respects the same rate-limit pauses as the worker.
-              It can take a few seconds.
+              Manual requests run through the worker and may take a few minutes.
+              Keep the worker running to process them.
             </p>
           </div>
         </div>

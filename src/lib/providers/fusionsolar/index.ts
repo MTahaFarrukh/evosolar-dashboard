@@ -799,6 +799,7 @@ export class FusionSolarAdapter implements ProviderAdapter {
     try {
       response = await this.fetchImpl(url, {
         method: "POST",
+        redirect: "error",
         headers,
         body: JSON.stringify(body),
         cache: "no-store",
@@ -846,27 +847,10 @@ export class FusionSolarAdapter implements ProviderAdapter {
   }
 }
 
-function resolveBaseUrl(value: string | null | undefined): string {
-  const raw = (value?.trim() || DEFAULT_FUSIONSOLAR_BASE_URL).replace(
-    /\/+$/,
-    "",
-  );
-
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new ProviderError("FUSIONSOLAR", "Invalid FusionSolar base URL.");
+export function resolveBaseUrl(value: string | null | undefined): string {
+  const raw = (value?.trim() || DEFAULT_FUSIONSOLAR_BASE_URL).replace(/\/+$/, "");
+  if (raw !== DEFAULT_FUSIONSOLAR_BASE_URL) {
+    throw new ProviderError("FUSIONSOLAR", "FusionSolar endpoint is not approved.");
   }
-
-  const isLocal =
-    parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
-  if (parsed.protocol !== "https:" && !isLocal) {
-    throw new ProviderError(
-      "FUSIONSOLAR",
-      "FusionSolar base URL must use HTTPS.",
-    );
-  }
-
   return raw;
 }

@@ -451,7 +451,7 @@ describe("FusionSolarAdapter", () => {
     });
   });
 
-  it("rejects insecure non-local base URLs", () => {
+  it("rejects unapproved base URLs", () => {
     expect(
       () =>
         new FusionSolarAdapter({
@@ -468,6 +468,7 @@ describe("FusionSolarAdapter", () => {
           credentials: CREDENTIALS,
           baseUrl: "http://localhost:9000/thirdData",
         }),
-    ).not.toThrow();
+    ).toThrow(ProviderError);
+    expect(() => new FusionSolarAdapter({ connectionId: randomUUID(), credentials: CREDENTIALS, baseUrl: "https://example.com/thirdData" })).toThrow(ProviderError);
   });
 });

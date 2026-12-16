@@ -75,6 +75,7 @@ model Connection {
   updatedAt      DateTime         @updatedAt
 
   plants Plant[]
+  jobs   VendorJob[]
 
   @@index([platform])
 }
@@ -144,4 +145,34 @@ model Alarm {
 
   @@unique([plantId, externalId])
   @@index([plantId, raisedAt])
+}
+
+// Manual vendor requests are executed by the single worker process.
+enum VendorJobType {
+  TEST
+  SYNC
+  BACKFILL
+}
+
+enum VendorJobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model VendorJob {
+  id           String          @id @default(cuid())
+  connectionId String
+  type         VendorJobType
+  status       VendorJobStatus @default(PENDING)
+  message      String?
+  createdAt    DateTime        @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  connection Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([connectionId, createdAt])
 }

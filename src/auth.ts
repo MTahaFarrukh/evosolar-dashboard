@@ -9,7 +9,6 @@ import {
   clearLoginFailures,
   recordLoginFailure,
 } from "@/lib/rate-limit";
-import { getClientIp } from "@/lib/request-ip";
 
 class RateLimitedError extends CredentialsSignin {
   code = "rate_limited";
@@ -32,12 +31,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials, request) {
+      async authorize(credentials) {
         const parsed = credentialsSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
         const { email, password } = parsed.data;
-        const rateKey = `${getClientIp(request.headers)}:${email}`;
+        const rateKey = `account:${email}`;
 
         if (checkLoginRateLimit(rateKey).blocked) {
           throw new RateLimitedError();

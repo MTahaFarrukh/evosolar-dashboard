@@ -95,12 +95,12 @@ export function ConnectionForm() {
         </label>
 
         <label className="block text-xs font-medium text-slate-400">
-          Base URL <span className="text-slate-600">(optional)</span>
+          Base URL <span className="text-slate-600">(leave blank for the approved endpoint)</span>
           <input
             name="baseUrl"
             type="url"
             maxLength={500}
-            placeholder="https://..."
+            placeholder="https://intl.fusionsolar.huawei.com/thirdData"
             className={inputClass}
           />
         </label>

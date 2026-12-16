@@ -25,18 +25,17 @@ describe("provider factory", () => {
     expect(adapter).toBeInstanceOf(FusionSolarAdapter);
   });
 
-  it("returns stubs for upcoming platforms", async () => {
+  it("uses simulated data for GoodWe in mock mode", async () => {
+    const adapter = createProviderAdapter({ ...connection, platform: "GOODWE" }, { mock: true });
+    expect(adapter).toBeInstanceOf(MockAdapter);
+    expect((await adapter.listPlants()).length).toBeGreaterThan(0);
+  });
+
+  it("keeps unavailable live integrations disabled", async () => {
     for (const platform of ["SOLIS", "GOODWE"] as const) {
-      const adapter = createProviderAdapter(
-        { ...connection, platform },
-        { mock: true },
-      );
-      expect(
-        adapter instanceof SolisAdapter || adapter instanceof GoodWeAdapter,
-      ).toBe(true);
-      await expect(adapter.listPlants()).rejects.toBeInstanceOf(
-        NotImplementedError,
-      );
+      const adapter = createProviderAdapter({ ...connection, platform }, { mock: false });
+      expect(adapter instanceof SolisAdapter || adapter instanceof GoodWeAdapter).toBe(true);
+      await expect(adapter.listPlants()).rejects.toBeInstanceOf(NotImplementedError);
     }
   });
 

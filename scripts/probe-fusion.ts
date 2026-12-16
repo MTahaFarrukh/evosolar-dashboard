@@ -17,7 +17,7 @@ import "dotenv/config";
 import { z } from "zod";
 import { decryptJson } from "@/lib/encryption";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_FUSIONSOLAR_BASE_URL } from "@/lib/providers/fusionsolar";
+import { resolveBaseUrl } from "@/lib/providers/fusionsolar";
 
 const PAUSE_MS = 3000;
 const MAX_DEVICE_TYPES = 4;
@@ -85,6 +85,12 @@ function describeMap(map: Json | null, indent = "      "): void {
 }
 
 async function main(): Promise<void> {
+  if (process.env.MOCK_PROVIDERS === "true") {
+    console.error("FusionSolar probe is disabled while MOCK_PROVIDERS=true.");
+    process.exitCode = 1;
+    return;
+  }
+
   if (!process.argv.includes("--yes")) {
     console.log(
       [
@@ -109,16 +115,14 @@ async function main(): Promise<void> {
   const credentials = credentialsSchema.parse(
     decryptJson<unknown>(connection.credentialsEnc),
   );
-  const baseUrl = (connection.baseUrl?.trim() || DEFAULT_FUSIONSOLAR_BASE_URL).replace(
-    /\/+$/,
-    "",
-  );
+  const baseUrl = resolveBaseUrl(connection.baseUrl);
 
   let token: string | null = null;
 
   async function login(): Promise<void> {
     const response = await fetch(`${baseUrl}/login`, {
       method: "POST",
+      redirect: "error",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         userName: credentials.userName,
@@ -140,6 +144,7 @@ async function main(): Promise<void> {
     if (!token) await login();
     const response = await fetch(`${baseUrl}${path}`, {
       method: "POST",
+      redirect: "error",
       headers: {
         "content-type": "application/json",
         "XSRF-TOKEN": token ?? "",

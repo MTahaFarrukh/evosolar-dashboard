@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { resolveBaseUrl } from "@/lib/providers/fusionsolar";
 import { withDbRetry } from "@/lib/db-retry";
 import { decryptJson, encryptJson } from "@/lib/encryption";
 import { prisma } from "@/lib/prisma";
@@ -53,24 +54,11 @@ function normalizeBaseUrl(value: string | null): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
 
-  let url: URL;
   try {
-    url = new URL(trimmed);
+    return resolveBaseUrl(trimmed);
   } catch {
-    throw new DataAccessError("Base URL is not a valid URL.");
+    throw new DataAccessError("Only the approved FusionSolar endpoint is supported.");
   }
-
-  const isLocal =
-    url.hostname === "localhost" || url.hostname === "127.0.0.1";
-  const allowedProtocol =
-    url.protocol === "https:" ||
-    (isLocal && url.protocol === "http:");
-
-  if (!allowedProtocol) {
-    throw new DataAccessError("Base URL must use HTTPS.");
-  }
-
-  return trimmed.replace(/\/+$/, "");
 }
 
 function extractSecrets(credentials: unknown): string[] {
