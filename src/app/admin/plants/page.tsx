@@ -1,11 +1,11 @@
 import Link from "next/link";
 import {
-  assignPlantToClientAction,
-  unassignPlantAction,
-} from "@/app/admin/actions";
+  AssignClientToPlantForm,
+  UnassignPlantForm,
+} from "@/components/admin/plant-assignment-forms";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FreshnessBadge } from "@/components/ui/freshness-badge";
 import { HealthBadge } from "@/components/ui/status-badges";
-import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminDataScope } from "@/lib/authz";
 import { listClients, listPlants } from "@/lib/data";
 import {
@@ -27,6 +27,10 @@ export default async function AdminPlantsPage() {
   ]);
 
   const assigned = plants.filter((plant) => plant.clientId).length;
+  const clientOptions = clients.map((client) => ({
+    id: client.id,
+    name: client.name,
+  }));
 
   return (
     <div className="space-y-6">
@@ -124,58 +128,24 @@ export default async function AdminPlantsPage() {
                         {plant.activeAlarms}
                       </span>
                     </td>
-                    <td className="px-4 py-4 text-xs text-slate-400">
-                      {plant.lastReadingAt
-                        ? formatDateTime(plant.lastReadingAt)
-                        : "Awaiting sync"}
+                    <td className="px-4 py-4 text-xs">
+                      <FreshnessBadge
+                        lastAt={plant.lastReadingAt?.toISOString() ?? null}
+                        title={
+                          plant.lastReadingAt
+                            ? `Last reading ${formatDateTime(plant.lastReadingAt)}`
+                            : undefined
+                        }
+                      />
                     </td>
                     <td className="px-4 py-4">
                       {plant.clientId ? (
-                        <form action={unassignPlantAction}>
-                          <input
-                            type="hidden"
-                            name="plantId"
-                            value={plant.id}
-                          />
-                          <SubmitButton
-                            variant="secondary"
-                            pendingLabel="Removing..."
-                          >
-                            Unassign
-                          </SubmitButton>
-                        </form>
+                        <UnassignPlantForm plantId={plant.id} />
                       ) : (
-                        <form
-                          action={assignPlantToClientAction}
-                          className="flex items-center gap-2"
-                        >
-                          <input
-                            type="hidden"
-                            name="plantId"
-                            value={plant.id}
-                          />
-                          <select
-                            name="clientId"
-                            required
-                            defaultValue=""
-                            className="max-w-40 rounded-lg border border-white/10 bg-navy-950/60 px-2.5 py-1.5 text-xs text-white focus:border-solar-400/50 focus:outline-none focus:ring-1 focus:ring-solar-400/40"
-                          >
-                            <option value="" disabled>
-                              Select client
-                            </option>
-                            {clients.map((client) => (
-                              <option key={client.id} value={client.id}>
-                                {client.name}
-                              </option>
-                            ))}
-                          </select>
-                          <SubmitButton
-                            variant="secondary"
-                            pendingLabel="Assigning..."
-                          >
-                            Assign
-                          </SubmitButton>
-                        </form>
+                        <AssignClientToPlantForm
+                          plantId={plant.id}
+                          clients={clientOptions}
+                        />
                       )}
                     </td>
                   </tr>

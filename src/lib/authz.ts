@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import type { DataScope } from "@/lib/data";
+import { withDbRetry } from "@/lib/db-retry";
 import { prisma } from "@/lib/prisma";
 
 export async function currentDataScope(): Promise<DataScope> {
@@ -9,10 +10,16 @@ export async function currentDataScope(): Promise<DataScope> {
     redirect("/login");
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { role: true, clientId: true },
-  });
+  const userId = session.user.id;
+  // Every admin and client action starts here, so this is also the query that
+  // absorbs a stale pooled connection (for example after the DB pooler closed
+  // an idle one). Without the retry the first click after idle can fail.
+  const user = await withDbRetry(() =>
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, clientId: true },
+    }),
+  );
 
   if (!user) {
     redirect("/login");

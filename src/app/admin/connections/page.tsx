@@ -2,6 +2,7 @@ import { requireAdminDataScope } from "@/lib/authz";
 import { listConnections } from "@/lib/data";
 import { formatDateTime, formatPlatform } from "@/lib/format";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FreshnessBadge } from "@/components/ui/freshness-badge";
 import { ConnectionStatusBadge } from "@/components/ui/status-badges";
 import { ConnectionForm } from "./connection-form";
 import { ConnectionActions } from "./connection-actions";
@@ -55,7 +56,15 @@ export default async function ConnectionsPage() {
                     </p>
                   </div>
                   <p className="text-xs text-slate-500">
-                    Last sync {formatDateTime(connection.lastSyncAt)}
+                    <FreshnessBadge
+                      label="Synced"
+                      lastAt={connection.lastSyncAt?.toISOString() ?? null}
+                      title={
+                        connection.lastSyncAt
+                          ? `Last sync ${formatDateTime(connection.lastSyncAt)}`
+                          : undefined
+                      }
+                    />
                   </p>
                 </div>
 

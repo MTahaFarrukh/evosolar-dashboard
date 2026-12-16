@@ -4,12 +4,13 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/lib/form-state";
 import {
+  backfillConnectionAction,
   deleteConnectionAction,
   syncConnectionAction,
   testConnectionAction,
 } from "./actions";
 
-type PendingAction = "test" | "sync" | "delete" | null;
+type PendingAction = "test" | "sync" | "backfill" | "delete" | null;
 
 const buttonClass =
   "rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-white/20 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-solar-400/60 disabled:cursor-not-allowed disabled:opacity-50";
@@ -65,6 +66,15 @@ export function ConnectionActions({
           className={buttonClass}
         >
           {pendingAction === "sync" ? "Syncing..." : "Sync now"}
+        </button>
+        <button
+          type="button"
+          disabled={isPending}
+          title="Import the last 30 days of daily energy so rankings work from day one"
+          onClick={() => run("backfill", backfillConnectionAction)}
+          className={buttonClass}
+        >
+          {pendingAction === "backfill" ? "Importing..." : "Backfill history"}
         </button>
         <button
           type="button"

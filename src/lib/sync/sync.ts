@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { isTransientDbError } from "@/lib/db-errors";
+import { withDbRetry } from "@/lib/db-retry";
 import { decryptJson } from "@/lib/encryption";
 import { prisma } from "@/lib/prisma";
 import {
@@ -24,6 +26,7 @@ export type SyncStatus =
   | "AUTH_ERROR"
   | "RATE_LIMITED"
   | "ERROR"
+  | "DB_ERROR"
   | "SKIPPED";
 
 export type SyncOutcome = {
@@ -53,14 +56,16 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function extractSecrets(credentials: unknown): string[] {
+export function extractSecrets(credentials: unknown): string[] {
   if (!credentials || typeof credentials !== "object") return [];
   return Object.values(credentials as Record<string, unknown>).filter(
     (value): value is string => typeof value === "string" && value.length > 0,
   );
 }
 
-function statusForError(error: unknown): Exclude<SyncStatus, "OK" | "SKIPPED"> {
+function statusForError(
+  error: unknown,
+): Exclude<SyncStatus, "OK" | "SKIPPED" | "DB_ERROR"> {
   if (error instanceof ProviderAuthError) return "AUTH_ERROR";
   if (error instanceof ProviderRateLimitError) return "RATE_LIMITED";
   if (error instanceof NotImplementedError) return "ERROR";
@@ -94,26 +99,29 @@ async function upsertPlants(
 ): Promise<Array<{ id: string; externalCode: string }>> {
   if (plants.length === 0) return [];
 
-  return prisma.$transaction(
-    plants.map((plant) =>
-      prisma.plant.upsert({
-        where: {
-          connectionId_externalCode: {
+  // Upserts are idempotent, so a retry after a dropped DB connection is safe.
+  return withDbRetry(() =>
+    prisma.$transaction(
+      plants.map((plant) =>
+        prisma.plant.upsert({
+          where: {
+            connectionId_externalCode: {
+              connectionId,
+              externalCode: plant.externalCode,
+            },
+          },
+          create: {
             connectionId,
             externalCode: plant.externalCode,
+            name: plant.name,
+            capacityKwp: plant.capacityKwp,
+            latitude: plant.latitude,
+            longitude: plant.longitude,
           },
-        },
-        create: {
-          connectionId,
-          externalCode: plant.externalCode,
-          name: plant.name,
-          capacityKwp: plant.capacityKwp,
-          latitude: plant.latitude,
-          longitude: plant.longitude,
-        },
-        update: plantUpdate(plant),
-        select: { id: true, externalCode: true },
-      }),
+          update: plantUpdate(plant),
+          select: { id: true, externalCode: true },
+        }),
+      ),
     ),
   );
 }
@@ -125,9 +133,20 @@ async function insertReadings(
 ): Promise<number> {
   if (codes.length === 0) return 0;
 
+  // Vendor call happens exactly once, even if the DB write has to retry.
   const readings = await adapter.getRealtime(codes);
   if (readings.length === 0) return 0;
 
+  // The latest-timestamp check below makes this idempotent: if a first
+  // attempt actually reached the database before the connection dropped, the
+  // retry sees those rows and skips them, so no duplicates are created.
+  return withDbRetry(() => persistReadings(plants, readings));
+}
+
+async function persistReadings(
+  plants: Array<{ id: string; externalCode: string }>,
+  readings: Awaited<ReturnType<ProviderAdapter["getRealtime"]>>,
+): Promise<number> {
   const plantByCode = new Map(plants.map((plant) => [plant.externalCode, plant]));
   const plantIds = plants.map((plant) => plant.id);
 
@@ -184,7 +203,20 @@ async function syncAlarms(
   const from = new Date(
     now.getTime() - ALARM_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
   );
+  // Vendor call happens exactly once, even if the DB writes have to retry.
   const alarms = await adapter.getAlarms(codes, from, now);
+
+  // Upserts and the resolve step use the same inputs on every attempt, so a
+  // retry after a dropped DB connection is safe.
+  return withDbRetry(() => persistAlarms(plants, alarms, from, now));
+}
+
+async function persistAlarms(
+  plants: Array<{ id: string; externalCode: string }>,
+  alarms: Awaited<ReturnType<ProviderAdapter["getAlarms"]>>,
+  from: Date,
+  now: Date,
+): Promise<number> {
   const plantByCode = new Map(plants.map((plant) => [plant.externalCode, plant]));
   const fetchedByPlant = new Map<string, Set<string>>();
   const upserted = new Set<string>();
@@ -264,17 +296,19 @@ export async function syncConnection(
 
   return withConnectionLock(connectionId, async () => {
     const startedAt = options.now ?? new Date();
-    const connection = await prisma.connection.findUnique({
-      where: { id: connectionId },
-      select: {
-        id: true,
-        label: true,
-        platform: true,
-        baseUrl: true,
-        credentialsEnc: true,
-        status: true,
-      },
-    });
+    const connection = await withDbRetry(() =>
+      prisma.connection.findUnique({
+        where: { id: connectionId },
+        select: {
+          id: true,
+          label: true,
+          platform: true,
+          baseUrl: true,
+          credentialsEnc: true,
+          status: true,
+        },
+      }),
+    );
 
     if (!connection) {
       return {
@@ -340,20 +374,24 @@ export async function syncConnection(
 
       alarms = await syncAlarms(upsertedPlants, adapter, codes, startedAt);
 
-      const statSummary = await computeDailyStatsForPlants(
-        upsertedPlants.map((plant) => plant.id),
-        { now: startedAt },
+      const statSummary = await withDbRetry(() =>
+        computeDailyStatsForPlants(
+          upsertedPlants.map((plant) => plant.id),
+          { now: startedAt },
+        ),
       );
       dailyStats = statSummary.computed;
 
-      await prisma.connection.update({
-        where: { id: connection.id },
-        data: {
-          status: "OK",
-          lastSyncAt: startedAt,
-          lastError: null,
-        },
-      });
+      await withDbRetry(() =>
+        prisma.connection.update({
+          where: { id: connection.id },
+          data: {
+            status: "OK",
+            lastSyncAt: startedAt,
+            lastError: null,
+          },
+        }),
+      );
 
       return {
         connectionId: connection.id,
@@ -366,6 +404,24 @@ export async function syncConnection(
         dailyStats,
       };
     } catch (error) {
+      // A dropped database connection is not the vendor's fault. Leave the
+      // stored status untouched (never ERROR or AUTH_ERROR) and let the next
+      // scheduled sync try again.
+      if (isTransientDbError(error)) {
+        return {
+          connectionId: connection.id,
+          label: connection.label,
+          platform: connection.platform,
+          status: "DB_ERROR",
+          plants,
+          readings,
+          alarms,
+          dailyStats,
+          error:
+            "Database connection dropped. This sync will be retried automatically.",
+        };
+      }
+
       const status = statusForError(error);
       const lastError = sanitizeSyncError(error, secrets);
 
@@ -406,15 +462,19 @@ export async function syncAllConnections(
   const betweenConnections =
     options.pauseBetweenConnectionsMs ?? staggerMs;
 
-  const connections = await prisma.connection.findMany({
-    where: options.connectionId
-      ? { id: options.connectionId }
-      : options.force
-        ? {}
-        : { status: { not: "AUTH_ERROR" } },
-    orderBy: { createdAt: "asc" },
-    select: { id: true },
-  });
+  // First query after the PC sleeps is the one most likely to hit a dead
+  // pooled connection, so it gets a retry.
+  const connections = await withDbRetry(() =>
+    prisma.connection.findMany({
+      where: options.connectionId
+        ? { id: options.connectionId }
+        : options.force
+          ? {}
+          : { status: { not: "AUTH_ERROR" } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    }),
+  );
 
   const outcomes: SyncOutcome[] = [];
 

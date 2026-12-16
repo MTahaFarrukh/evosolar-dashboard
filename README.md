@@ -17,7 +17,8 @@ for later phases.
 1. Create a free project at [supabase.com](https://supabase.com).
 2. Open **Connect** in the dashboard and copy both connection strings:
    - `DATABASE_URL`: the **pooled** connection (port `6543`), with
-     `?pgbouncer=true&connection_limit=1`.
+     `?pgbouncer=true&connection_limit=5`. (`connection_limit=1` makes pages
+     and buttons queue behind one connection and feel slow.)
    - `DIRECT_URL`: the direct connection (port `5432`) used for migrations.
      If it fails because it is IPv6-only, use the **session pooler** URL
      (port `5432`) for `DIRECT_URL` instead.
@@ -83,6 +84,47 @@ local development. Set it to `false` only when you are ready to call Huawei.
 Use `npm run sync:once` to run the same sync pipeline once from the command
 line, which is useful for checking a new connection or debugging the worker.
 
+## Reliability notes
+
+- **Dropped database connections.** If the PC sleeps or the Supabase pooler
+  closes an idle connection, Prisma reports a connection error (for example
+  Windows code 10054 or Prisma `P1017`). The sync pipeline, the worker jobs,
+  the login/role lookup and the admin buttons retry such errors once. The
+  vendor API is called only once per sync even if the database write retries.
+  A dropped database connection never sets a connection to `ERROR` or
+  `AUTH_ERROR`; those statuses are only for vendor login or vendor API
+  failures. A sync that still cannot reach the database returns `DB_ERROR`
+  and tries again on the next 10-minute cycle.
+- **Data freshness.** Every plant card, plant table row, plant detail page
+  and connection card shows "Updated X min ago". After 25 minutes without a
+  new reading or sync it shows a **Stale** badge, so old data is never shown
+  as live. If you see "Stale" everywhere, the worker is not running.
+- **Testing the UI.** `npm run dev` compiles pages on first use and feels
+  slow. For realistic speed, test with `npm run build` then `npm run start`.
+
+## FusionSolar live power and history
+
+- **Live power (kW).** The plant-level KPI call has no live power, so each
+  sync also reads the plant's inverters (`getDevRealKpi`, device types 1 and
+  38, `active_power` in kW) and stores the sum as the plant's current output.
+  A power meter (type 47, reported in W) is stored in kW inside the reading's
+  `raw.live`. The device list is fetched at most once a day per connection.
+  Loggers and dongles (types 62, 63) are not queried. If this optional step
+  fails, the reading is still saved with an empty power value instead of
+  failing the sync, and a partial set of inverters is never stored as the total.
+- **Backfill history.** The Connections page has a **Backfill history**
+  button. It imports the last 30 completed days of daily energy from
+  FusionSolar (`getKpiStationDay`, two calls cover all plants) so rankings
+  work from day one. It is safe to press more than once: today is ignored,
+  missing days are created, a stored day is only raised (never lowered) when
+  the vendor reports more energy, and it does not change the connection
+  status. The nightly stats job also never replaces a larger stored day with
+  a smaller partial one.
+- **Probe script.** `npx tsx scripts/probe-fusion.ts --yes` prints only field
+  names and a few numbers from the live API (no credentials, tokens or serial
+  numbers). Stop `npm run worker` first: FusionSolar allows one session per
+  Northbound user.
+
 ## Scripts
 
 | Script | Purpose |
@@ -142,7 +184,7 @@ examples.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | Yes | Supabase pooled Postgres URL for the app and worker (`pgbouncer=true`, `connection_limit=1`) |
+| `DATABASE_URL` | Yes | Supabase pooled Postgres URL for the app and worker (`pgbouncer=true`, `connection_limit=5`) |
 | `DIRECT_URL` | Yes | Direct or session-pooler Postgres URL used for Prisma migrations |
 | `AUTH_SECRET` | Yes | Random secret for Auth.js JWT sessions; generate with `openssl rand -base64 32` |
 | `AUTH_URL` | Yes | Public app origin, for example `https://dashboard.example.com` |

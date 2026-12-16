@@ -1,5 +1,4 @@
-import { assignPlantToClientAction } from "@/app/admin/actions";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { AssignPlantToClientForm } from "@/components/admin/plant-assignment-forms";
 import { EmptyState } from "@/components/ui/empty-state";
 import { requireAdminDataScope } from "@/lib/authz";
 import { listClients, listUnassignedPlants } from "@/lib/data";
@@ -15,6 +14,12 @@ export default async function ClientsPage() {
     listClients(scope),
     listUnassignedPlants(scope),
   ]);
+
+  const plantOptions = unassignedPlants.map((plant) => ({
+    id: plant.id,
+    name: plant.name,
+    externalCode: plant.externalCode,
+  }));
 
   return (
     <div className="space-y-6">
@@ -94,34 +99,10 @@ export default async function ClientsPage() {
                 </div>
 
                 {unassignedPlants.length > 0 ? (
-                  <form
-                    action={assignPlantToClientAction}
-                    className="mt-4 flex flex-col gap-2 border-t border-white/5 pt-4 sm:flex-row sm:items-center"
-                  >
-                    <input
-                      type="hidden"
-                      name="clientId"
-                      value={client.id}
-                    />
-                    <select
-                      name="plantId"
-                      required
-                      defaultValue=""
-                      className="min-w-0 flex-1 rounded-lg border border-white/10 bg-navy-950/60 px-3 py-2 text-xs text-white focus:border-solar-400/50 focus:outline-none focus:ring-1 focus:ring-solar-400/40"
-                    >
-                      <option value="" disabled>
-                        Choose an unassigned plant...
-                      </option>
-                      {unassignedPlants.map((plant) => (
-                        <option key={plant.id} value={plant.id}>
-                          {plant.name} ({plant.externalCode})
-                        </option>
-                      ))}
-                    </select>
-                    <SubmitButton variant="secondary" pendingLabel="Assigning...">
-                      Assign plant
-                    </SubmitButton>
-                  </form>
+                  <AssignPlantToClientForm
+                    clientId={client.id}
+                    plants={plantOptions}
+                  />
                 ) : null}
               </article>
             ))

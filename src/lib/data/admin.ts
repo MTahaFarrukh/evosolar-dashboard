@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { withDbRetry } from "@/lib/db-retry";
 import { decryptJson, encryptJson } from "@/lib/encryption";
 import { prisma } from "@/lib/prisma";
 import {
@@ -10,6 +11,10 @@ import {
   ProviderAuthError,
   ProviderRateLimitError,
 } from "@/lib/providers/types";
+import {
+  backfillConnectionHistory,
+  type BackfillOutcome,
+} from "@/lib/sync/backfill";
 import {
   syncConnection,
   type SyncOutcome,
@@ -112,15 +117,17 @@ export async function testConnection(
 ): Promise<ConnectionTestResult> {
   assertAdminScope(scope);
 
-  const connection = await prisma.connection.findUnique({
-    where: { id: connectionId },
-    select: {
-      id: true,
-      platform: true,
-      baseUrl: true,
-      credentialsEnc: true,
-    },
-  });
+  const connection = await withDbRetry(() =>
+    prisma.connection.findUnique({
+      where: { id: connectionId },
+      select: {
+        id: true,
+        platform: true,
+        baseUrl: true,
+        credentialsEnc: true,
+      },
+    }),
+  );
 
   if (!connection) {
     throw new DataAccessError("Connection not found.");
@@ -141,10 +148,12 @@ export async function testConnection(
 
     const plants = await adapter.listPlants();
 
-    await prisma.connection.update({
-      where: { id: connection.id },
-      data: { status: "OK", lastError: null },
-    });
+    await withDbRetry(() =>
+      prisma.connection.update({
+        where: { id: connection.id },
+        data: { status: "OK", lastError: null },
+      }),
+    );
 
     return {
       ok: true,
@@ -188,16 +197,38 @@ export async function testConnection(
   }
 }
 
+export async function backfillConnectionNow(
+  scope: DataScope,
+  connectionId: string,
+): Promise<BackfillOutcome> {
+  assertAdminScope(scope);
+
+  const connection = await withDbRetry(() =>
+    prisma.connection.findUnique({
+      where: { id: connectionId },
+      select: { id: true },
+    }),
+  );
+
+  if (!connection) {
+    throw new DataAccessError("Connection not found.");
+  }
+
+  return backfillConnectionHistory(connection.id);
+}
+
 export async function syncConnectionNow(
   scope: DataScope,
   connectionId: string,
 ): Promise<SyncOutcome> {
   assertAdminScope(scope);
 
-  const connection = await prisma.connection.findUnique({
-    where: { id: connectionId },
-    select: { id: true },
-  });
+  const connection = await withDbRetry(() =>
+    prisma.connection.findUnique({
+      where: { id: connectionId },
+      select: { id: true },
+    }),
+  );
 
   if (!connection) {
     throw new DataAccessError("Connection not found.");
@@ -212,16 +243,32 @@ export async function deleteConnection(
 ): Promise<void> {
   assertAdminScope(scope);
 
-  const connection = await prisma.connection.findUnique({
-    where: { id: connectionId },
-    select: { id: true },
-  });
+  const connection = await withDbRetry(() =>
+    prisma.connection.findUnique({
+      where: { id: connectionId },
+      select: { id: true },
+    }),
+  );
 
   if (!connection) {
     throw new DataAccessError("Connection not found.");
   }
 
-  await prisma.connection.delete({ where: { id: connection.id } });
+  try {
+    await withDbRetry(() =>
+      prisma.connection.delete({ where: { id: connection.id } }),
+    );
+  } catch (error) {
+    // If the first attempt reached the database before the connection
+    // dropped, the retry finds nothing to delete. That still means deleted.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return;
+    }
+    throw error;
+  }
 }
 
 export async function createClientWithUser(
@@ -271,20 +318,25 @@ export async function assignPlantToClient(
 ): Promise<void> {
   assertAdminScope(scope);
 
-  if (input.clientId) {
-    const client = await prisma.client.findUnique({
-      where: { id: input.clientId },
-      select: { id: true },
-    });
+  const clientId = input.clientId;
+  if (clientId) {
+    const client = await withDbRetry(() =>
+      prisma.client.findUnique({
+        where: { id: clientId },
+        select: { id: true },
+      }),
+    );
     if (!client) {
       throw new DataAccessError("Client not found.");
     }
   }
 
-  const result = await prisma.plant.updateMany({
-    where: { id: input.plantId },
-    data: { clientId: input.clientId },
-  });
+  const result = await withDbRetry(() =>
+    prisma.plant.updateMany({
+      where: { id: input.plantId },
+      data: { clientId },
+    }),
+  );
 
   if (result.count === 0) {
     throw new DataAccessError("Plant not found.");

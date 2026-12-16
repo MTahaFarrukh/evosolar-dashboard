@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAdminDataScope } from "@/lib/authz";
 import { DataAccessError } from "@/lib/data";
 import {
+  backfillConnectionNow,
   createConnection,
   deleteConnection,
   syncConnectionNow,
@@ -103,6 +104,52 @@ export async function testConnectionAction(
   }
 }
 
+export async function backfillConnectionAction(
+  connectionId: string,
+): Promise<ActionResult> {
+  const scope = await requireAdminDataScope();
+
+  try {
+    const outcome = await backfillConnectionNow(scope, connectionId);
+    revalidateAdminViews();
+
+    if (outcome.status === "OK") {
+      const total = outcome.created + outcome.corrected;
+      if (total === 0) {
+        return {
+          ok: true,
+          message:
+            "History is already complete. Nothing needed to be imported.",
+        };
+      }
+      return {
+        ok: true,
+        message: `History imported: ${outcome.created} new days and ${outcome.corrected} corrected days across ${outcome.plants} plants.`,
+      };
+    }
+
+    if (outcome.status === "DB_ERROR") {
+      return {
+        ok: false,
+        message:
+          "The database connection dropped. Nothing was lost; press Backfill history once more.",
+      };
+    }
+
+    return {
+      ok: false,
+      message:
+        outcome.error ??
+        "History could not be imported. Check the connection status and try again.",
+    };
+  } catch (error) {
+    if (error instanceof DataAccessError) {
+      return { ok: false, message: error.message };
+    }
+    return { ok: false, message: "History import could not run." };
+  }
+}
+
 export async function syncConnectionAction(
   connectionId: string,
 ): Promise<ActionResult> {
@@ -116,6 +163,14 @@ export async function syncConnectionAction(
       return {
         ok: true,
         message: `Sync complete: ${outcome.plants} plants, ${outcome.readings} new readings, ${outcome.alarms} alarms.`,
+      };
+    }
+
+    if (outcome.status === "DB_ERROR") {
+      return {
+        ok: false,
+        message:
+          "The database connection dropped during the sync. Nothing was marked as failed; press Sync now once more.",
       };
     }
 

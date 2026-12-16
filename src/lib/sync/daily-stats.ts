@@ -98,10 +98,26 @@ export async function computeDailyStatsForPlants(
     const dateValue = dateOnlyToUtc(group.date);
     const operations = [];
 
+    // A day's energy only ever grows. If a larger value is already stored
+    // (for example imported from the vendor's own daily history), a partial
+    // day of our own readings must never replace it.
+    const existing = await prisma.dailyStat.findMany({
+      where: { plantId: { in: ids }, date: dateValue },
+      select: { plantId: true, energyKwh: true },
+    });
+    const existingEnergyByPlant = new Map(
+      existing.map((row) => [row.plantId, row.energyKwh]),
+    );
+
     for (const plant of group.plants) {
       const energy = lastEnergyByPlant.get(plant.id);
       if (energy === undefined) {
         plantsWithoutReadings += 1;
+        continue;
+      }
+
+      const stored = existingEnergyByPlant.get(plant.id);
+      if (stored !== undefined && stored >= energy) {
         continue;
       }
 

@@ -23,6 +23,7 @@ import {
 } from "@/lib/time";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FreshnessBadge } from "@/components/ui/freshness-badge";
 import { StatCard } from "@/components/dashboard/stat-card";
 import {
   ConnectionStatusBadge,
@@ -144,10 +145,15 @@ export async function PlantDetailPage({
             <HealthBadge health={plant.health} />
           </div>
         </div>
-        <p className="mt-2 text-xs text-slate-500">
-          {plant.lastReadingAt
-            ? `Last reading ${formatDateTime(plant.lastReadingAt)} · ${plant.timezone}`
-            : "Waiting for the first reading"}
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          <span>
+            {plant.lastReadingAt
+              ? `Last reading ${formatDateTime(plant.lastReadingAt)} · ${plant.timezone}`
+              : "Waiting for the first reading"}
+          </span>
+          <FreshnessBadge
+            lastAt={plant.lastReadingAt?.toISOString() ?? null}
+          />
         </p>
       </div>
 

@@ -23,6 +23,14 @@ export type NormalizedReading = {
   raw: unknown;
 };
 
+/** Energy a plant produced on one (completed) day, as reported by the vendor. */
+export type NormalizedDailyEnergy = {
+  externalCode: string;
+  /** Any instant inside that plant-local day (the vendor's day marker). */
+  collectedAt: Date;
+  energyKwh: number;
+};
+
 export type NormalizedAlarm = {
   plantExternalCode: string;
   externalId: string;
@@ -42,6 +50,15 @@ export interface ProviderAdapter {
     from: Date,
     to: Date,
   ): Promise<NormalizedAlarm[]>;
+  /**
+   * Optional: daily energy history, used to backfill ranking history.
+   * Adapters that cannot provide it simply leave it out.
+   */
+  getDailyEnergy?(
+    codes: string[],
+    from: Date,
+    to: Date,
+  ): Promise<NormalizedDailyEnergy[]>;
 }
 
 export class ProviderError extends Error {

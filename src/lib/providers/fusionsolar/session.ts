@@ -1,3 +1,5 @@
+import { clearDeviceCache } from "./devices";
+
 type SessionEntry = {
   token: string | null;
   loginPromise: Promise<string> | null;
@@ -51,4 +53,5 @@ export function invalidateSessionToken(connectionId: string): void {
 
 export function clearSession(connectionId: string): void {
   sessions.delete(connectionId);
+  clearDeviceCache(connectionId);
 }

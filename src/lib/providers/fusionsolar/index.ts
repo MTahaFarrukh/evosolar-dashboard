@@ -4,12 +4,18 @@ import {
   ProviderError,
   ProviderRateLimitError,
   type NormalizedAlarm,
+  type NormalizedDailyEnergy,
   type NormalizedPlant,
   type NormalizedReading,
   type ProviderAdapter,
   type ProviderAlarmSeverity,
   type ProviderHealth,
 } from "../types";
+import {
+  getCachedDevices,
+  setCachedDevices,
+  type DeviceRef,
+} from "./devices";
 import {
   getOrCreateSessionToken,
   invalidateSessionToken,
@@ -34,6 +40,25 @@ export function mapFusionSolarHealth(value: unknown): ProviderHealth {
   if (!key) return "UNKNOWN";
   return FUSIONSOLAR_HEALTH_STATE[key] ?? "UNKNOWN";
 }
+
+/**
+ * Device types that carry live values we use (confirmed with the probe
+ * script against real plants). 1 = string inverter, 38 = residential
+ * inverter (active_power is in kW); 47 = power meter (active_power is in W).
+ * Loggers and dongles (63, 62) return failCode 20013 and are not queried.
+ */
+const INVERTER_DEV_TYPES = [1, 38] as const;
+const METER_DEV_TYPE = 47;
+const API_BATCH_SIZE = 100;
+const LIVE_CALL_PAUSE_MS = 1000;
+const HISTORY_CALL_PAUSE_MS = 1500;
+const MAX_HISTORY_MONTHS = 24;
+
+type LivePlantMetrics = {
+  powerKw: number | null;
+  inverterCount: number;
+  meterPowerKw: number | null;
+};
 
 const LOGIN_EXPIRED_FAIL_CODE = 305;
 const FREQUENCY_TOO_HIGH_FAIL_CODE = 407;
@@ -125,6 +150,53 @@ function toDateOrNull(value: unknown): Date | null {
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
   return null;
+}
+
+function asList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  const record = asRecord(value);
+  return record && Array.isArray(record.list) ? record.list : [];
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const groups: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    groups.push(items.slice(i, i + size));
+  }
+  return groups;
+}
+
+function roundTo(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+/** One UTC marker (mid-month, noon) for every calendar month touched. */
+function monthMarkers(from: Date, to: Date): number[] {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const start = new Date(from.getTime() - DAY_MS);
+  const end = new Date(to.getTime() + DAY_MS);
+  const markers: number[] = [];
+
+  let year = start.getUTCFullYear();
+  let month = start.getUTCMonth();
+  const endYear = end.getUTCFullYear();
+  const endMonth = end.getUTCMonth();
+
+  while (
+    (year < endYear || (year === endYear && month <= endMonth)) &&
+    markers.length < MAX_HISTORY_MONTHS
+  ) {
+    // Mid-month at noon UTC falls in the same calendar month in every time zone.
+    markers.push(Date.UTC(year, month, 15, 12));
+    month += 1;
+    if (month > 11) {
+      month = 0;
+      year += 1;
+    }
+  }
+
+  return markers;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -274,6 +346,11 @@ export class FusionSolarAdapter implements ProviderAdapter {
     const readings: NormalizedReading[] = [];
     const ts = this.now();
 
+    // The plant-level KPI call has no live power. Read it from the inverters.
+    // This step is optional: if it fails, readings are still stored (power
+    // stays empty) instead of failing the whole sync.
+    const live = await this.fetchLiveMetrics(codes);
+
     for (const entry of items) {
       const item = asRecord(entry);
       if (!item) continue;
@@ -284,6 +361,7 @@ export class FusionSolarAdapter implements ProviderAdapter {
       if (!externalCode || !wanted.has(externalCode)) continue;
 
       const metrics = asRecord(item.dataItemMap) ?? {};
+      const plantLive = live.get(externalCode);
 
       readings.push({
         externalCode,
@@ -296,13 +374,167 @@ export class FusionSolarAdapter implements ProviderAdapter {
             metrics.current_power ??
               metrics.active_power ??
               metrics.power,
-          ) ?? null,
+          ) ??
+          plantLive?.powerKw ??
+          null,
         health: mapFusionSolarHealth(metrics.real_health_state),
-        raw: metrics,
+        raw: plantLive ? { ...metrics, live: plantLive } : metrics,
       });
     }
 
     return readings;
+  }
+
+  /**
+   * Live power per plant: the sum of its inverters' active_power (kW). A
+   * power meter, when present, is reported separately (W converted to kW).
+   * Returns an empty map (never throws) if anything in this optional step
+   * fails, so a partial set of inverters is never mistaken for the total.
+   */
+  private async fetchLiveMetrics(
+    codes: string[],
+  ): Promise<Map<string, LivePlantMetrics>> {
+    const result = new Map<string, LivePlantMetrics>();
+
+    try {
+      const devices = await this.loadDevices(codes);
+      const stationById = new Map(
+        devices.map((device) => [device.id, device.stationCode]),
+      );
+
+      const wantedTypes: number[] = [...INVERTER_DEV_TYPES, METER_DEV_TYPE];
+      for (const typeId of wantedTypes) {
+        const group = devices.filter((device) => device.typeId === typeId);
+        if (group.length === 0) continue;
+
+        for (const batch of chunk(group, API_BATCH_SIZE)) {
+          await this.sleep(LIVE_CALL_PAUSE_MS);
+          const data = await this.post<unknown>("/getDevRealKpi", {
+            devIds: batch.map((device) => device.id).join(","),
+            devTypeId: typeId,
+          });
+
+          for (const entry of asList(data)) {
+            const item = asRecord(entry);
+            if (!item) continue;
+
+            const devId = toScalarString(item.devId ?? item.id);
+            const station = devId ? stationById.get(devId) : undefined;
+            if (!station) continue;
+
+            const metrics = asRecord(item.dataItemMap);
+            const activePower = toNumberOrNull(metrics?.active_power);
+            if (activePower === null) continue;
+
+            const plant = result.get(station) ?? {
+              powerKw: null,
+              inverterCount: 0,
+              meterPowerKw: null,
+            };
+
+            if (typeId === METER_DEV_TYPE) {
+              plant.meterPowerKw = roundTo(
+                (plant.meterPowerKw ?? 0) + activePower / 1000,
+                3,
+              );
+            } else {
+              plant.powerKw = roundTo(
+                (plant.powerKw ?? 0) + Math.max(0, activePower),
+                3,
+              );
+              plant.inverterCount += 1;
+            }
+
+            result.set(station, plant);
+          }
+        }
+      }
+
+      return result;
+    } catch {
+      return new Map();
+    }
+  }
+
+  private async loadDevices(codes: string[]): Promise<DeviceRef[]> {
+    const nowMs = this.now().getTime();
+    const cached = getCachedDevices(this.connectionId, codes, nowMs);
+    if (cached) return cached;
+
+    const devices: DeviceRef[] = [];
+    for (const batch of chunk(codes, API_BATCH_SIZE)) {
+      const data = await this.post<unknown>("/getDevList", {
+        stationCodes: batch.join(","),
+      });
+
+      for (const entry of asList(data)) {
+        const device = asRecord(entry);
+        if (!device) continue;
+
+        const id = toScalarString(device.id ?? device.devId);
+        const typeId = toNumberOrNull(device.devTypeId);
+        const stationCode = toScalarString(
+          device.stationCode ?? device.plantCode,
+        );
+        if (!id || typeId === null || !stationCode) continue;
+
+        devices.push({ id, typeId, stationCode });
+      }
+    }
+
+    setCachedDevices(this.connectionId, codes, devices, nowMs);
+    return devices;
+  }
+
+  /**
+   * Daily energy per plant (kWh) for every month touched by [from, to].
+   * One call per month covers all plants (up to 100 per call).
+   */
+  async getDailyEnergy(
+    codes: string[],
+    from: Date,
+    to: Date,
+  ): Promise<NormalizedDailyEnergy[]> {
+    if (codes.length === 0 || from.getTime() > to.getTime()) return [];
+
+    const wanted = new Set(codes);
+    const rows: NormalizedDailyEnergy[] = [];
+    let first = true;
+
+    for (const marker of monthMarkers(from, to)) {
+      for (const batch of chunk(codes, API_BATCH_SIZE)) {
+        if (!first) await this.sleep(HISTORY_CALL_PAUSE_MS);
+        first = false;
+
+        const data = await this.post<unknown>("/getKpiStationDay", {
+          stationCodes: batch.join(","),
+          collectTime: marker,
+        });
+
+        for (const entry of asList(data)) {
+          const record = asRecord(entry);
+          if (!record) continue;
+
+          const externalCode = toScalarString(
+            record.stationCode ?? record.plantCode,
+          );
+          if (!externalCode || !wanted.has(externalCode)) continue;
+
+          const collectedAt = toDateOrNull(record.collectTime);
+          const metrics = asRecord(record.dataItemMap);
+          const energyKwh = toNumberOrNull(
+            metrics?.inverter_power ??
+              metrics?.PVYield ??
+              metrics?.inverterYield,
+          );
+          if (!collectedAt || energyKwh === null || energyKwh < 0) continue;
+
+          rows.push({ externalCode, collectedAt, energyKwh });
+        }
+      }
+    }
+
+    return rows;
   }
 
   async getAlarms(
@@ -364,7 +596,7 @@ export class FusionSolarAdapter implements ProviderAdapter {
         plantExternalCode,
         externalId,
         severity: mapAlarmSeverity(
-          alarm.alarmLevel ?? alarm.severity ?? alarm.level,
+          alarm.alarmLevel ?? alarm.lev ?? alarm.severity ?? alarm.level,
         ),
         message,
         device:

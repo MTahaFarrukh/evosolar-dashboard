@@ -309,6 +309,10 @@ describe("FusionSolarAdapter", () => {
 
     const { fetchImpl } = buildFetcher((call) => {
       if (isPath(call, "/login")) return loginSuccess();
+      if (isPath(call, "/getDevList")) {
+        // Optional live-power step: this plant has no devices.
+        return jsonResponse({ success: true, failCode: 0, data: [] });
+      }
       kpiCount += 1;
       if (kpiCount <= 2) {
         return jsonResponse({ success: false, failCode: 407 });

@@ -5,6 +5,7 @@ import { RankingCard } from "@/components/dashboard/ranking-card";
 import { SummaryGrid } from "@/components/dashboard/summary-grid";
 import { ConnectionStatusBadge } from "@/components/ui/status-badges";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FreshnessBadge } from "@/components/ui/freshness-badge";
 import { requireAdminDataScope } from "@/lib/authz";
 import { getDashboardData, listConnections } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
@@ -141,9 +142,17 @@ export default async function AdminOverviewPage() {
                   <p className="truncate text-sm font-medium text-slate-200">
                     {connection.label}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    {connection.plantCount} plants · Last sync{" "}
-                    {formatDateTime(connection.lastSyncAt)}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
+                    <span>{connection.plantCount} plants ·</span>
+                    <FreshnessBadge
+                      label="Synced"
+                      lastAt={connection.lastSyncAt?.toISOString() ?? null}
+                      title={
+                        connection.lastSyncAt
+                          ? `Last sync ${formatDateTime(connection.lastSyncAt)}`
+                          : undefined
+                      }
+                    />
                   </p>
                 </div>
                 <ConnectionStatusBadge status={connection.status} />

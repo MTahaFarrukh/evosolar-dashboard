@@ -1,5 +1,6 @@
 import type {
   NormalizedAlarm,
+  NormalizedDailyEnergy,
   NormalizedPlant,
   NormalizedReading,
   ProviderAdapter,
@@ -161,6 +162,46 @@ export class MockAdapter implements ProviderAdapter {
     }
 
     return readings;
+  }
+
+  /** Deterministic fake history so "Backfill history" can be tried in mock mode. */
+  async getDailyEnergy(
+    codes: string[],
+    from: Date,
+    to: Date,
+  ): Promise<NormalizedDailyEnergy[]> {
+    const wanted = new Set(codes);
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const rows: NormalizedDailyEnergy[] = [];
+
+    for (const plant of this.plants) {
+      if (!wanted.has(plant.externalCode)) continue;
+
+      for (let t = from.getTime(); t <= to.getTime(); t += DAY_MS) {
+        // Noon in Karachi (07:00 UTC) is inside that local day.
+        const day = new Date(t);
+        const collectedAt = new Date(
+          Date.UTC(
+            day.getUTCFullYear(),
+            day.getUTCMonth(),
+            day.getUTCDate(),
+            7,
+          ),
+        );
+        const variation =
+          (hashString(`${plant.externalCode}|${collectedAt.toISOString()}`) %
+            120) /
+          100;
+        const factor = plant.health === "ONLINE" ? 2.4 + variation : 1.1;
+        rows.push({
+          externalCode: plant.externalCode,
+          collectedAt,
+          energyKwh: Math.round(plant.capacityKwp * factor * 100) / 100,
+        });
+      }
+    }
+
+    return rows;
   }
 
   async getAlarms(

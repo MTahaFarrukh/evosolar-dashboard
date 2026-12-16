@@ -6,6 +6,7 @@ import {
   formatKwp,
   formatKw,
 } from "@/lib/format";
+import { FreshnessBadge } from "@/components/ui/freshness-badge";
 import { HealthBadge } from "@/components/ui/status-badges";
 
 export function PlantCard({
@@ -83,11 +84,16 @@ export function PlantCard({
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-slate-500">Last reading</dt>
-            <dd className="text-right font-medium text-slate-400">
-              {plant.lastReadingAt
-                ? formatDateTime(plant.lastReadingAt)
-                : "Awaiting sync"}
+            <dt className="text-slate-500">Data</dt>
+            <dd className="text-right font-medium">
+              <FreshnessBadge
+                lastAt={plant.lastReadingAt?.toISOString() ?? null}
+                title={
+                  plant.lastReadingAt
+                    ? `Last reading ${formatDateTime(plant.lastReadingAt)}`
+                    : undefined
+                }
+              />
             </dd>
           </div>
         </dl>
