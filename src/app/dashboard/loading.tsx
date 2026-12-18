@@ -1,5 +1,9 @@
-import { PageSkeleton } from "@/components/ui/page-skeleton";
-
 export default function DashboardLoading() {
-  return <PageSkeleton />;
+  return (
+    <div role="status" className="portal-loading">
+      <span className="sr-only">Loading your solar plants</span>
+      <div className="surface" />
+      <div className="surface" />
+    </div>
+  );
 }

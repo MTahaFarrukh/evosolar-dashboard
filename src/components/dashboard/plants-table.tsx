@@ -1,140 +1,132 @@
-import { SOLIS_REPORT_CONNECTION_ID } from "@/lib/providers/solis/report";
-import Link from "next/link";
-import type { PlantSummary } from "@/lib/data";
-import type { RankingResult } from "@/lib/ranking";
-import {
-  formatKwh,
-  formatPlatform,
-  formatSpecificYield,
-} from "@/lib/format";
-import { EmptyState } from "@/components/ui/empty-state";
-import { HealthBadge } from "@/components/ui/status-badges";
+"use client";
 
-export function PlantsTable({
-  plants,
-  ranking,
-  detailBasePath,
-  showClient = false,
-  title = "All plants",
-}: {
-  plants: PlantSummary[];
-  ranking: RankingResult;
-  detailBasePath: string;
-  showClient?: boolean;
-  title?: string;
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import type { ConnectionListItem } from "@/lib/data";
+import { formatDateTime, formatKwp, formatPlatform } from "@/lib/format";
+import { getFreshness } from "@/lib/freshness";
+import { SOLIS_REPORT_CONNECTION_ID } from "@/lib/providers/solis/report";
+import type { RankingResult } from "@/lib/ranking";
+import { Icon } from "./icons";
+import { connectionErrors, type DisplayPlant } from "./overview-data";
+import { PlantStatus, Reading } from "./plant-card";
+
+export type Fleet = {
+  clients: Record<string, string | null>;
+  connections: Pick<ConnectionListItem, "id" | "label" | "platform" | "status" | "lastSyncAt" | "plantCount">[];
+};
+
+
+export function ConnectionHealth({ connections, now }: { connections: Fleet["connections"]; now: Date }) {
+  if (!connections.length) return null;
+  return (
+    <section className="fleet-connections" aria-label="Connection health">
+      {connections.map((connection) => {
+        const csv = connection.id === SOLIS_REPORT_CONNECTION_ID;
+        const age = getFreshness(connection.lastSyncAt, now);
+        const error = connection.status !== "OK" ? connectionErrors[connection.status] : null;
+        const state = { fresh: "Healthy", stale: "Stale", none: "Waiting" }[age.state];
+        return (
+          <Link key={connection.id} href="/admin/connections" className="surface source">
+            <span className="tile-icon"><Icon name={csv ? "report" : "panel"} size={21} /></span>
+            <div>
+              <strong>{connection.label}</strong>
+              <p title={csv ? undefined : formatDateTime(connection.lastSyncAt)}>
+                {formatPlatform(connection.platform)} · {connection.plantCount} {connection.plantCount === 1 ? "plant" : "plants"}
+                {!csv && connection.lastSyncAt && ` · ${age.ago}`}
+              </p>
+            </div>
+            <span className="status" data-state={csv ? "csv" : error ? "issue" : age.state}>
+              {csv ? "CSV only" : error ?? state}
+            </span>
+          </Link>
+        );
+      })}
+    </section>
+  );
+}
+
+export function PlantsTable({ plants, clients, ranking, assignments, codes }: {
+  plants: DisplayPlant[];
+  clients: Fleet["clients"];
+  ranking?: RankingResult;
+  assignments?: Record<string, ReactNode>;
+  codes?: Record<string, string>;
 }) {
-  const rankedById = new Map(
-    ranking.ranked.map((plant) => [plant.id, plant]),
-  );
-  const excludedIds = new Set(
-    ranking.excluded.map((plant) => plant.id),
-  );
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const ranked = ranking?.ranked.filter((plant) => plant.hasData) ?? [];
+  const scores = new Map(ranked.map((plant, index) => [plant.id, {
+    yield: plant.specificYield, rank: index + 1,
+  }]));
+  const visible = plants.filter((plant) => {
+    const terms = [plant.name, clients[plant.id], codes?.[plant.id], formatPlatform(plant.platform)].join(" ");
+    if (!terms.toLowerCase().includes(query.trim().toLowerCase())) return false;
+    if (filter === "unassigned") return !clients[plant.id];
+    if (filter === "csv") return plant.reportOnly;
+    if (filter === "attention") return !plant.reportOnly && (
+      plant.freshness.state !== "fresh" || plant.health === "FAULT" ||
+      plant.health === "OFFLINE" || !!plant.alarms
+    );
+    return true;
+  });
 
   return (
-    <section className="animate-card-in rounded-2xl border border-white/10 bg-navy-900">
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/5 px-5 py-4">
-        <div>
-          <h2 className="text-sm font-semibold text-white">{title}</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Ranked by specific yield, {ranking.periodLabel.toLowerCase()}
-          </p>
-        </div>
-        <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">
-          {plants.length} plant{plants.length === 1 ? "" : "s"}
-        </span>
+    <section className="surface fleet-table">
+      <div className="fleet-controls">
+        <h2>Plants ({visible.length})</h2>
+        <input type="search" value={query} aria-label="Search plants, clients or platforms"
+          placeholder="Search plants or clients" onChange={(event) => setQuery(event.target.value)} />
+        <label className="period">
+          <select aria-label="Filter plants" value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <option value="all">All plants</option>
+            <option value="attention">Needs attention</option>
+            <option value="unassigned">Unassigned</option>
+            <option value="csv">CSV only</option>
+          </select>
+          <Icon name="down" size={15} />
+        </label>
+        {!assignments && <Link className="primary" href="/admin/plants">Manage plants</Link>}
       </div>
-
-      {plants.length === 0 ? (
-        <div className="p-5">
-          <EmptyState
-            title="No plants to show"
-            description="Plants appear here after a provider connection syncs."
-          />
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table
-            className={`w-full text-left text-sm ${
-              showClient ? "min-w-[880px]" : "min-w-[760px]"
-            }`}
-          >
-            <thead className="border-b border-white/5 bg-white/[0.02] text-[10px] uppercase tracking-[0.12em] text-slate-500">
-              <tr>
-                <th className="px-5 py-3 font-medium">Plant</th>
-                {showClient ? (
-                  <th className="px-4 py-3 font-medium">Client</th>
-                ) : null}
-                <th className="px-4 py-3 font-medium">Platform</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 text-right font-medium">
-                  Today
-                </th>
-                <th className="px-4 py-3 text-right font-medium">
-                  Specific yield
-                </th>
-                <th className="px-4 py-3 text-right font-medium">Rank</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {plants.map((plant) => {
-                const reportOnly = plant.connectionId === SOLIS_REPORT_CONNECTION_ID;
-                const ranked = rankedById.get(plant.id);
-                const excluded = excludedIds.has(plant.id);
-
-                return (
-                  <tr
-                    key={plant.id}
-                    className="transition-colors hover:bg-white/[0.02]"
-                  >
-                    <td className="px-5 py-4">
-                      <Link
-                        href={`${detailBasePath}/${plant.id}`}
-                        className="font-medium text-slate-200 transition-colors hover:text-solar-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-solar-400/60"
-                      >
-                        {plant.name}
-                      </Link>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {plant.externalCode}
-                      </p>
-                    </td>
-                    {showClient ? (
-                      <td className="px-4 py-4 text-xs text-slate-400">
-                        {plant.clientName ?? (
-                          <span className="text-amber-300">Unassigned</span>
-                        )}
-                      </td>
-                    ) : null}
-                    <td className="px-4 py-4 text-xs text-slate-400">
-                      {formatPlatform(plant.platform)}
-                    </td>
-                    <td className="px-4 py-4">
-                      {reportOnly ? <span className="text-xs text-slate-400">CSV history</span> : <HealthBadge health={plant.health} />}
-                    </td>
-                    <td className="px-4 py-4 text-right text-xs text-slate-300">
-                      {reportOnly ? "--" : formatKwh(plant.energyTodayKwh)}
-                    </td>
-                    <td className="px-4 py-4 text-right text-xs">
-                      {excluded ? (
-                        <span className="text-amber-300">
-                          Capacity missing
-                        </span>
-                      ) : ranked?.hasData ? (
-                        <span className="font-medium text-solar-300">
-                          {formatSpecificYield(ranked.specificYield)}
-                        </span>
-                      ) : (
-                        <span className="text-slate-500">No data</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-4 text-right text-xs font-medium text-slate-300">
-                      {ranked ? `#${ranked.rank}` : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {visible.length === 0 ? <p className="portal-message">No plants match these filters.</p> : (
+        <table>
+          <thead>
+            <tr>
+              <th>Plant / Platform</th><th>Client</th><th>Status</th><th>Output</th>
+              <th>Today</th>{ranking && <th>Yesterday · kWh/kWp</th>}<th>Alarms</th>
+              {assignments && <th>Assignment</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((plant) => {
+              const score = scores.get(plant.id);
+              return (
+                <tr key={plant.id}>
+                  <th scope="row">
+                    <Link href={`/admin/plants/${plant.id}`}>{plant.name} <Icon name="arrow" size={13} /></Link>
+                    <p>{formatPlatform(plant.platform)} · {formatKwp(plant.capacityKwp)}</p>
+                    {codes && <p className="plant-code">{codes[plant.id]}</p>}
+                  </th>
+                  <td data-title="Client">{clients[plant.id] ?? "Unassigned"}</td>
+                  <td data-title="Status">
+                    <div>
+                      <PlantStatus plant={plant} />
+                      {!plant.reportOnly && plant.lastReadingAt &&
+                        <p title={formatDateTime(plant.lastReadingAt)}>{plant.freshness.ago}</p>}
+                    </div>
+                  </td>
+                  <td data-title="Output"><Reading value={plant.current} unit="kW" /></td>
+                  <td data-title="Today"><Reading value={plant.today} unit="kWh" /></td>
+                  {ranking && <td data-title="Yesterday · kWh/kWp">
+                    {score ? `#${score.rank} · ${score.yield.toFixed(2)}` : plant.capacityKwp ? "No data" : "Capacity missing"}
+                  </td>}
+                  <td data-title="Alarms">{plant.alarms ?? "—"}</td>
+                  {assignments && <td className="assignment-cell">{assignments[plant.id]}</td>}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
     </section>
   );

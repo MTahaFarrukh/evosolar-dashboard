@@ -16,6 +16,8 @@ import {
   addDaysToLocalDate,
   dateKeyFromDbDate,
   dateOnlyToUtc,
+  getLastNCompletedDateKeys,
+  getMonthToDateKeys,
   getLocalDateKey,
   getLocalDateParts,
   getPreviousLocalDate,
@@ -205,7 +207,14 @@ export type ListAlarmsOptions = {
 
 export type PeriodRankings = Record<RankingPeriod, RankingResult>;
 
+export type GenerationDay = {
+  date: string;
+  energyKwh: number | null;
+  plantCount: number;
+};
+
 export type DashboardData = {
+  generation: GenerationDay[];
   overview: PortfolioSummary;
   plants: PlantSummary[];
   rankings: PeriodRankings;
@@ -569,6 +578,10 @@ export async function getAllRankings(
 ): Promise<PeriodRankings> {
   const now = options.now ?? new Date();
   const inputs = await loadRankingInputs(scope, now);
+  return rankAllPeriods(inputs, now);
+}
+
+function rankAllPeriods(inputs: RankingPlantInput[], now: Date): PeriodRankings {
   const periods: RankingPeriod[] = [
     "yesterday",
     "last7",
@@ -587,6 +600,25 @@ export async function getAllRankings(
   return Object.fromEntries(entries) as PeriodRankings;
 }
 
+// Reuse the scoped ranking rows. A day with no reports must stay a gap.
+function dailyGeneration(inputs: RankingPlantInput[], now: Date): GenerationDay[] {
+  const week = getLastNCompletedDateKeys(now, RANKING_TIME_ZONE, 7);
+  const month = getMonthToDateKeys(now, RANKING_TIME_ZONE);
+  const days = new Map<string, GenerationDay>();
+  for (const date of month.length > week.length ? month : week) {
+    days.set(date, { date, energyKwh: null, plantCount: 0 });
+  }
+  for (const plant of inputs) {
+    for (const stat of plant.dailyStats) {
+      const day = days.get(dateKeyFromDbDate(stat.date));
+      if (!day) continue;
+      day.energyKwh = (day.energyKwh ?? 0) + stat.energyKwh;
+      day.plantCount++;
+    }
+  }
+  return Array.from(days.values());
+}
+
 export async function getDashboardData(
   scope: DataScope,
   options: { now?: Date; alarmLimit?: number } = {},
@@ -594,8 +626,8 @@ export async function getDashboardData(
   const now = options.now ?? new Date();
   const plants = await listPlants(scope, { now });
 
-  const [rankings, activeAlarms] = await Promise.all([
-    getAllRankings(scope, { now }),
+  const [inputs, activeAlarms] = await Promise.all([
+    loadRankingInputs(scope, now),
     listAlarms(scope, {
       activeOnly: true,
       limit: options.alarmLimit ?? 5,
@@ -605,7 +637,8 @@ export async function getDashboardData(
   return {
     overview: summarizePlants(plants),
     plants,
-    rankings,
+    rankings: rankAllPeriods(inputs, now),
+    generation: dailyGeneration(inputs, now),
     activeAlarms,
   };
 }

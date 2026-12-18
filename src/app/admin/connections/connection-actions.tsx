@@ -1,7 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ConnectionStatus } from "@prisma/client";
+import { useReadingClock } from "@/components/dashboard/live-controls";
+import { connectionErrors } from "@/components/dashboard/overview-data";
+import { getFreshness } from "@/lib/freshness";
+import { formatDateTime } from "@/lib/format";
 import type { ActionResult } from "@/lib/form-state";
 import {
   deleteConnectionAction,
@@ -11,49 +16,59 @@ import {
 
 type PendingAction = "test" | "sync" | "backfill" | "delete" | null;
 
-const buttonClass =
-  "rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-white/20 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-solar-400/60 disabled:cursor-not-allowed disabled:opacity-50";
-
 export function ConnectionActions({
   connectionId,
   connectionLabel,
+  status, lastSyncAt, lastError, initialTime, supportsBackfill,
 }: {
   connectionId: string;
   connectionLabel: string;
+  status: ConnectionStatus;
+  lastSyncAt: Date | null;
+  lastError: string | null;
+  initialTime: number;
+  supportsBackfill: boolean;
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const freshness = getFreshness(lastSyncAt, useReadingClock(initialTime));
+  const [phase, setPhase] = useState<"Submitting" | "Queued" | "Running">("Submitting");
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
 
-  function run(
-    action: PendingAction,
+  const isPending = pendingAction !== null;
+  const busy = { sync: "Syncing", test: "Testing", backfill: "Importing", delete: "Deleting" };
+  const idle = status !== "OK" ? connectionErrors[status] :
+    { none: "Awaiting first sync", fresh: "Healthy", stale: "Stale" }[freshness.state];
+  const label = !pendingAction ? idle : phase === "Running" ? busy[pendingAction] : phase;
+
+  async function run(
+    action: NonNullable<PendingAction>,
     task: (id: string) => Promise<ActionResult>,
   ) {
     if (isPending) return;
 
     setResult(null);
     setPendingAction(action);
-    startTransition(async () => {
-      try {
-        const next = await task(connectionId);
-        setResult(next);
-        if (next.ok) router.refresh();
-      } catch {
-        setResult({ ok: false, message: "Action failed. Try again." });
-      } finally {
-        setPendingAction(null);
-      }
-    });
+    setPhase(action === "delete" ? "Running" : "Submitting");
+    try {
+      const next = await task(connectionId);
+      setResult(next);
+      router.refresh();
+    } catch {
+      setResult({ ok: false, message: "Action failed. Try again." });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function queued(type: "TEST" | "SYNC" | "BACKFILL"): Promise<ActionResult> {
     const queuedJob = await enqueueConnectionJobAction(connectionId, type);
     if (!queuedJob.ok || !queuedJob.jobId) return queuedJob;
-    setResult({ ok: true, message: queuedJob.message });
+    setPhase("Queued");
     for (let attempt = 0; attempt < 120; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 3000));
       const job = await getConnectionJobAction(queuedJob.jobId);
+      if (job.status === "RUNNING") setPhase("Running");
       if (job.status === "SUCCEEDED" || job.status === "FAILED") {
         return { ok: job.status === "SUCCEEDED", message: job.message ?? "Request finished." };
       }
@@ -62,33 +77,37 @@ export function ConnectionActions({
   }
 
   return (
-    <div className="mt-4">
+    <div className="connection-actions">
+      <div className="source-state">
+        <span role="status" className="status"
+          data-state={isPending ? "busy" : status === "OK" ? freshness.state : "issue"}>
+          {label}
+        </span>
+        <p>{isPending && phase === "Queued" ? "Waiting for the worker" :
+          lastSyncAt && `Last sync ${formatDateTime(lastSyncAt)} PKT`}</p>
+      </div>
+      {lastError && !isPending && !result && <p role="alert">{lastError}</p>}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           disabled={isPending}
           onClick={() => run("test", () => queued("TEST"))}
-          className={buttonClass}
         >
-          {pendingAction === "test" ? "Testing..." : "Test"}
+          Test
         </button>
         <button
           type="button"
           disabled={isPending}
           onClick={() => run("sync", () => queued("SYNC"))}
-          className={buttonClass}
         >
-          {pendingAction === "sync" ? "Syncing..." : "Sync now"}
+          Sync now
         </button>
-        <button
-          type="button"
-          disabled={isPending}
-          title="Import the last 30 days of daily energy so rankings work from day one"
-          onClick={() => run("backfill", () => queued("BACKFILL"))}
-          className={buttonClass}
-        >
-          {pendingAction === "backfill" ? "Importing..." : "Backfill history"}
-        </button>
+        {supportsBackfill && (
+          <button type="button" disabled={isPending} title="Import 30 days of daily energy"
+            onClick={() => run("backfill", () => queued("BACKFILL"))}>
+            Backfill history
+          </button>
+        )}
         <button
           type="button"
           disabled={isPending}
@@ -101,7 +120,7 @@ export function ConnectionActions({
               run("delete", deleteConnectionAction);
             }
           }}
-          className={`${buttonClass} border-red-400/20 text-red-300 hover:border-red-400/30 hover:text-red-200`}
+          className="danger"
         >
           {pendingAction === "delete" ? "Deleting..." : "Delete"}
         </button>
@@ -110,11 +129,7 @@ export function ConnectionActions({
       {result ? (
         <p
           role={result.ok ? "status" : "alert"}
-          className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
-            result.ok
-              ? "border-emerald-400/20 bg-emerald-400/5 text-emerald-300"
-              : "border-red-400/20 bg-red-400/5 text-red-300"
-          }`}
+          className="feedback"
         >
           {result.message}
         </p>

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DataAccessError,
   getAllRankings,
+  getDashboardData,
   getPlantDailyStats,
   getPlantDetail,
   getPlantReadings,
@@ -312,6 +313,12 @@ describeWithDatabase("data access tenant isolation", () => {
       plantId: plantB1Id,
     });
     expect(crossTenantAlarms).toEqual([]);
+  });
+
+  it("charts only the client's own completed days and preserves gaps", async () => {
+    const { generation } = await getDashboardData(clientScope(clientAId), { now });
+    expect(generation.at(-1)).toMatchObject({ energyKwh: 50, plantCount: 2 });
+    expect(generation.at(-2)).toMatchObject({ energyKwh: null, plantCount: 0 });
   });
 
   it("only ranks the client's own plants", async () => {

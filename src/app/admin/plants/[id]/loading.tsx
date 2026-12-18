@@ -1,5 +1,1 @@
-import { PageSkeleton } from "@/components/ui/page-skeleton";
-
-export default function AdminPlantDetailLoading() {
-  return <PageSkeleton variant="detail" />;
-}
+export { default } from "@/app/dashboard/loading";

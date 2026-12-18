@@ -8,9 +8,6 @@ import {
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { FormState } from "@/lib/form-state";
 
-const selectClass =
-  "rounded-lg border border-white/10 bg-navy-950/60 text-xs text-white focus:border-solar-400/50 focus:outline-none focus:ring-1 focus:ring-solar-400/40";
-
 function FormMessage({ state }: { state: FormState }) {
   if (!state?.error) return null;
   return (
@@ -31,14 +28,14 @@ export function AssignClientToPlantForm({
   const [state, formAction] = useActionState(assignPlantToClientAction, null);
 
   return (
-    <form action={formAction} className="space-y-1.5">
+    <form action={formAction} className="assignment">
       <div className="flex items-center gap-2">
         <input type="hidden" name="plantId" value={plantId} />
         <select
           name="clientId"
           required
           defaultValue=""
-          className={`${selectClass} max-w-40 px-2.5 py-1.5`}
+          aria-label="Select client"
         >
           <option value="" disabled>
             Select client
@@ -71,7 +68,7 @@ export function AssignPlantToClientForm({
   return (
     <form
       action={formAction}
-      className="mt-4 space-y-1.5 border-t border-white/5 pt-4"
+      className="assignment client-assignment"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <input type="hidden" name="clientId" value={clientId} />
@@ -79,7 +76,7 @@ export function AssignPlantToClientForm({
           name="plantId"
           required
           defaultValue=""
-          className={`${selectClass} min-w-0 flex-1 px-3 py-2`}
+          aria-label="Select an unassigned plant"
         >
           <option value="" disabled>
             Choose an unassigned plant...
@@ -103,7 +100,7 @@ export function UnassignPlantForm({ plantId }: { plantId: string }) {
   const [state, formAction] = useActionState(unassignPlantAction, null);
 
   return (
-    <form action={formAction} className="space-y-1.5">
+    <form action={formAction} className="assignment">
       <input type="hidden" name="plantId" value={plantId} />
       <SubmitButton variant="secondary" pendingLabel="Removing...">
         Unassign

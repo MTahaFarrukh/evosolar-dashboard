@@ -1,0 +1,137 @@
+.management-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(355px, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.management-list { display: grid; min-width: 0; gap: 16px; }
+.management-card { padding: 24px; }
+.management-card header, .source-state, .login-list, .plant-links, .alarm-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.management-card header .tile-icon, .management-card .initials, .alarm-register .tile-icon {
+  height: 46px;
+  width: 46px;
+  border-radius: 13px;
+}
+.management-card .initials {
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--orange);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  flex-shrink: 0;
+}
+.management-card p, .login-list, .alarm-register p, .alarm-controls > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.management-card header p, .alarm-register article p { margin-top: 4px; }
+.management-card h3 { margin-bottom: 10px; font-size: 14px; font-weight: 600; }
+.source-state, .login-list, .plant-links { flex-wrap: wrap; }
+.source-state, .login-list { margin-top: 18px; font-size: 13px; }
+.login-list { margin-bottom: 20px; }
+.login-list span, .plant-links a { background: var(--soft); padding: 7px 11px; border-radius: 8px; }
+.plant-links a { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+.plant-links a:hover, .alarm-register a:hover { color: var(--focus); }
+.plant-links a svg:first-child { color: var(--blue); }
+.portal .outline-action, .connection-actions button, .portal .assignment button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 9px;
+}
+.portal .outline-action:hover, .connection-actions button:enabled:hover, .portal .assignment button:enabled:hover {
+  background: var(--soft);
+  border-color: var(--muted);
+}
+.connection-actions .danger { margin-left: auto; color: var(--red); }
+.connection-actions .danger:enabled:hover { border-color: var(--red); }
+.connection-actions .flex, .client-assignment {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 18px;
+}
+.connection-actions [data-state="busy"] { color: var(--blue); }
+.connection-actions [data-state="busy"]::before {
+  background: transparent;
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+}
+.portal .assignment select { padding: 8px 9px; min-height: 40px; font-size: 13px; }
+.assignment-cell { max-width: 255px; }
+.assignment-cell select { max-width: 153px; }
+.assignment-cell .assignment > div { flex-wrap: wrap; }
+.plant-code { max-width: 205px; margin-top: 4px; font-size: 11px; }
+.alarm-controls { align-items: end; padding: 20px 24px; flex-wrap: wrap; }
+.alarm-controls label { min-width: 165px; }
+.alarm-controls > span { margin: auto 0 12px auto; }
+.alarm-controls .primary { min-height: 45px; }
+.alarm-register .portal-message { gap: 15px; padding-block: 75px; }
+.alarm-register .portal-message a { font-size: 14px; color: var(--blue); }
+.alarm-register article, .alarm-register .portal-message { border-top: 1px solid var(--line); }
+.alarm-register article {
+  display: grid;
+  grid-template-columns: 95px 1fr 1.5fr minmax(200px, auto);
+  align-items: center;
+  gap: 18px;
+  padding: 21px 24px;
+  font-size: 14px;
+}
+.alarm-register article a { font-weight: 600; }
+.severity {
+  width: fit-content;
+  text-transform: capitalize;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+}
+.severity[data-level="CRITICAL"] { color: var(--red); }
+.severity[data-level="WARNING"] { color: var(--orange); }
+@media (prefers-reduced-motion: no-preference) {
+  .management-card, .alarm-register { animation: card-in .35s ease-out both; }
+  .management-card:nth-child(2) { animation-delay: 50ms; }
+  .management-card:nth-child(3) { animation-delay: 100ms; }
+  .connection-actions [data-state="busy"]::before { animation: slow-spin .85s linear infinite; }
+  .portal :is(.management-card, .alarm-register, .assignment) :is(button, a) {
+    transition: background-color .2s, border-color .2s;
+  }
+}
+@media (max-width: 970px) {
+  .management-grid { grid-template-columns: minmax(0, 1fr); }
+  .assignment-cell { max-width: none; }
+  .fleet-table tr .assignment-cell { justify-content: start; margin-top: 8px; }
+  .fleet-table tr .assignment-cell::before { display: none; }
+  .assignment-cell .assignment { width: 100%; }
+  .assignment-cell .assignment select { flex: 1; max-width: none; }
+  .alarm-register article { grid-template-columns: 90px 1fr; gap: 14px; }
+  .alarm-register article > div:not(:first-of-type) { grid-column: 1 / -1; }
+}
+@media (max-width: 620px) {
+  .management-card, .alarm-controls, .alarm-register article { padding: 17px; }
+  .management-grid { gap: 16px; }
+  .connection-actions .flex { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .connection-actions button { padding-inline: 6px; }
+  .connection-actions .danger { margin-left: 0; }
+  .connection-actions button:nth-last-child(3):first-child + button { grid-column: 2; }
+  .connection-actions button:nth-child(3):last-child { grid-column: 1 / -1; }
+  .alarm-controls { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .alarm-controls label { min-width: 0; }
+  .alarm-controls select { padding-inline: 6px; font-size: 14px; }
+  .source-state { gap: 8px; }
+}

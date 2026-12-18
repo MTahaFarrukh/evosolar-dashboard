@@ -1,126 +1,62 @@
+import Link from "next/link";
 import { AssignPlantToClientForm } from "@/components/admin/plant-assignment-forms";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Icon } from "@/components/dashboard/icons";
 import { requireAdminDataScope } from "@/lib/authz";
 import { listClients, listUnassignedPlants } from "@/lib/data";
 import { ClientForm } from "./client-form";
 
-export const metadata = {
-  title: "Clients",
-};
+export const metadata = { title: "Clients" };
 
 export default async function ClientsPage() {
   const scope = await requireAdminDataScope();
-  const [clients, unassignedPlants] = await Promise.all([
+  const [clients, unassigned] = await Promise.all([
     listClients(scope),
     listUnassignedPlants(scope),
   ]);
-
-  const plantOptions = unassignedPlants.map((plant) => ({
-    id: plant.id,
-    name: plant.name,
-    externalCode: plant.externalCode,
-  }));
+  const plantOptions = unassigned.map(({ id, name, externalCode }) => ({ id, name, externalCode }));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
-          Clients
-        </h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Client logins can only see plants assigned to their account.
-        </p>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[1.35fr_0.85fr]">
-        <section className="space-y-4">
-          {clients.length === 0 ? (
-            <EmptyState
-              title="No clients yet"
-              description="Create the first client, then assign plants from this page or the Plants page."
-            />
-          ) : (
-            clients.map((client) => (
-              <article
-                key={client.id}
-                className="rounded-2xl border border-white/10 bg-navy-900 p-5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-semibold text-white">
-                      {client.name}
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {client.userCount} user
-                      {client.userCount === 1 ? "" : "s"} ·{" "}
-                      {client.plantCount} plant
-                      {client.plantCount === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {client.users.map((user) => (
-                    <span
-                      key={user.id}
-                      className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
-                    >
-                      {user.email}
-                    </span>
-                  ))}
-                  {client.users.length === 0 ? (
-                    <span className="text-xs text-amber-300">
-                      No login attached
-                    </span>
-                  ) : null}
-                </div>
-
-                <div className="mt-4 border-t border-white/5 pt-4">
-                  <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">
-                    Assigned plants
-                  </p>
-                  {client.plants.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {client.plants.map((plant) => (
-                        <span
-                          key={plant.id}
-                          className="rounded-md bg-white/5 px-2 py-1 text-[11px] text-slate-300"
-                          title={plant.externalCode}
-                        >
-                          {plant.name}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-slate-500">
-                      No plants assigned yet.
-                    </p>
-                  )}
-                </div>
-
-                {unassignedPlants.length > 0 ? (
-                  <AssignPlantToClientForm
-                    clientId={client.id}
-                    plants={plantOptions}
-                  />
-                ) : null}
-              </article>
-            ))
-          )}
-
-          {unassignedPlants.length > 0 ? (
-            <p className="text-xs text-slate-500">
-              {unassignedPlants.length} plant
-              {unassignedPlants.length === 1 ? " is" : "s are"} still
-              unassigned. Clients cannot see unassigned plants.
-            </p>
-          ) : null}
-        </section>
-
+    <>
+      <div className="portal-heading">
         <div>
-          <ClientForm />
+          <h1>Clients</h1>
+          <p>Each client can see only their assigned plants.</p>
         </div>
+        <Link className="outline-action" href="/admin/plants">
+          {unassigned.length} unassigned {unassigned.length === 1 ? "plant" : "plants"} <Icon name="arrow" size={15} />
+        </Link>
       </div>
-    </div>
+      <div className="management-grid">
+        <section className="management-list" aria-label="Client accounts">
+          {!clients.length && <div className="surface portal-message">Create your first client to assign plants.</div>}
+          {clients.map((client) => (
+            <article className="surface management-card" key={client.id}>
+              <header>
+                <span className="initials">{client.name.slice(0, 2).toUpperCase()}</span>
+                <div>
+                  <h2>{client.name}</h2>
+                  <p>{client.userCount} {client.userCount === 1 ? "login" : "logins"} · {client.plantCount} {client.plantCount === 1 ? "plant" : "plants"}</p>
+                </div>
+              </header>
+              <div className="login-list">
+                {client.users.map((user) => <span key={user.id}>{user.email}</span>)}
+                {!client.users.length && <span>No login attached</span>}
+              </div>
+              <h3>Assigned plants</h3>
+              <div className="plant-links">
+                {client.plants.map((plant) => (
+                  <Link href={`/admin/plants/${plant.id}`} key={plant.id} title={plant.externalCode}>
+                    <Icon name="panel" size={16} /> {plant.name} <Icon name="arrow" size={13} />
+                  </Link>
+                ))}
+                {!client.plants.length && <p>No plants assigned yet.</p>}
+              </div>
+              {plantOptions.length > 0 && <AssignPlantToClientForm clientId={client.id} plants={plantOptions} />}
+            </article>
+          ))}
+        </section>
+        <ClientForm />
+      </div>
+    </>
   );
 }

@@ -41,11 +41,11 @@ export function PowerCurveChart({
     min === max ? [min - 30 * 60 * 1000, max + 30 * 60 * 1000] : [min, max];
 
   return (
-    <div className="h-72 w-full">
+    <div className="detail-chart">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={points}
-          margin={{ top: 8, right: 8, bottom: 0, left: -8 }}
+          margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
           accessibilityLayer
         >
           <defs>
@@ -55,7 +55,7 @@ export function PowerCurveChart({
             </linearGradient>
           </defs>
           <CartesianGrid
-            stroke="rgba(255,255,255,0.06)"
+            stroke="var(--line)" strokeDasharray="4 4"
             vertical={false}
           />
           <XAxis
@@ -64,33 +64,28 @@ export function PowerCurveChart({
             scale="time"
             domain={domain}
             tickFormatter={(value) => formatTime(Number(value))}
-            tick={{ fill: "#64748b", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 11 }}
             axisLine={false}
             tickLine={false}
             minTickGap={36}
           />
           <YAxis
             tickFormatter={(value) => formatNumber(Number(value))}
-            tick={{ fill: "#64748b", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 11 }}
             axisLine={false}
             tickLine={false}
-            width={48}
-            label={{
-              value: "kW",
-              angle: -90,
-              position: "insideLeft",
-              fill: "#64748b",
-              fontSize: 11,
-            }}
+            width={40}
           />
           <Tooltip
             contentStyle={{
-              background: "#081120",
-              border: "1px solid rgba(255,255,255,0.12)",
+              background: "var(--surface)",
+              border: "1px solid var(--line)",
               borderRadius: 10,
               fontSize: 12,
-              color: "#e6edf7",
+              color: "var(--ink)",
             }}
+            itemStyle={{ color: "var(--ink)" }}
+            isAnimationActive={false}
             labelFormatter={(value) => formatTime(Number(value))}
             formatter={(value) => [
               `${formatNumber(Number(value))} kW`,
@@ -100,13 +95,12 @@ export function PowerCurveChart({
           <Area
             type="monotone"
             dataKey="powerKw"
-            stroke="#fbbf24"
+            stroke="var(--chart)"
             strokeWidth={2}
             fill="url(#power-curve-fill)"
-            connectNulls
-            dot={false}
-            activeDot={{ r: 4, fill: "#fbbf24", stroke: "#081120" }}
-            isAnimationActive={!reduceMotion}
+            dot={points.length < 25 ? { r: 3, fill: "var(--surface)" } : false}
+            activeDot={{ r: 4, fill: "#fbbf24", stroke: "var(--surface)" }}
+            isAnimationActive={reduceMotion === false} animationDuration={550}
           />
         </AreaChart>
       </ResponsiveContainer>

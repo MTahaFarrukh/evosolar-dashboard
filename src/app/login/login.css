@@ -1,0 +1,42 @@
+.portal.sign-in {
+  display: grid;
+  grid-template-columns: 52% 1fr;
+  background: var(--surface);
+  min-height: 100svh;
+}
+.login-photo {
+  background: url("/solar-sunrise.webp") 65% 60% / cover;
+  margin: 20px;
+  border-radius: 24px;
+}
+.login-side { display: grid; grid-template-rows: auto 1fr; padding: 44px 10%; }
+.login-side header { display: flex; justify-content: space-between; align-items: center; }
+.login-side section { align-self: center; width: min(100%, 395px); margin: 42px auto 95px; }
+.login-side h1 { font-size: clamp(32px, 3.6vw, 43px); }
+.login-side section > p { color: var(--muted); margin: 12px 0 32px; }
+.login-side .portal-form input { min-height: 51px; }
+.login-side .portal-form label:not(:first-child) { margin-top: 20px; }
+.password-field { position: relative; }
+.password-field input { padding-right: 68px; }
+.password-field button {
+  position: absolute;
+  inset: 8px 5px 0 auto;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--blue);
+  font-weight: 600;
+}
+.login-side .portal-form .primary { min-height: 51px; font-size: 16px; margin-top: 28px; }
+@media (max-width: 740px) {
+  .portal.sign-in { display: flex; flex-direction: column; padding: 0 6% 30px; }
+  .login-side { display: contents; }
+  .login-side header { order: -1; padding-block: 18px; }
+  .login-photo { height: clamp(124px, 25svh, 240px); margin: 0; border-radius: 16px; background-position: center 62%; }
+  .login-side section { margin: 32px auto 0; }
+  .login-side section > p { margin: 8px 0 23px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-side section { animation: card-in .45s ease-out both; }
+  .login-photo { animation: sunrise-in .8s ease-out both; }
+}
+@keyframes sunrise-in { from { opacity: .6; transform: translateY(6px); } }

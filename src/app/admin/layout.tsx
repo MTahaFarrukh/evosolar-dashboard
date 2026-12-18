@@ -1,3 +1,5 @@
+import "./management.css";
+import "../dashboard/overview.css";
 import { AppShell } from "@/components/layout/app-shell";
 import { requireAdminSession } from "@/lib/session";
 
@@ -20,7 +22,6 @@ export default async function AdminLayout({
     <AppShell
       nav={nav}
       userEmail={session.user.email ?? "admin"}
-      roleLabel="Administrator"
     >
       {children}
     </AppShell>
