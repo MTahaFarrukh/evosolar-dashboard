@@ -35,8 +35,8 @@ export const PROVIDER_PLATFORMS: readonly ProviderPlatformInfo[] = [
   {
     id: "GOODWE",
     name: "GoodWe",
-    description: "GoodWe SEMS API - coming soon",
-    available: false,
+    description: "GoodWe SEMS+ (unofficial)",
+    available: true,
   },
 ];
 
@@ -66,7 +66,7 @@ export function createProviderAdapter(
       if (mock) {
         return new MockAdapter(connection.id);
       }
-      return new GoodWeAdapter();
+      return new GoodWeAdapter(connection.credentials);
     default: {
       const exhaustive: never = connection.platform;
       throw new Error(`Unsupported provider platform: ${String(exhaustive)}`);

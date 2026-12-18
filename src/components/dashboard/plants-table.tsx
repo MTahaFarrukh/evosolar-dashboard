@@ -1,3 +1,4 @@
+import { SOLIS_REPORT_CONNECTION_ID } from "@/lib/providers/solis/report";
 import Link from "next/link";
 import type { PlantSummary } from "@/lib/data";
 import type { RankingResult } from "@/lib/ranking";
@@ -76,6 +77,7 @@ export function PlantsTable({
             </thead>
             <tbody className="divide-y divide-white/5">
               {plants.map((plant) => {
+                const reportOnly = plant.connectionId === SOLIS_REPORT_CONNECTION_ID;
                 const ranked = rankedById.get(plant.id);
                 const excluded = excludedIds.has(plant.id);
 
@@ -106,10 +108,10 @@ export function PlantsTable({
                       {formatPlatform(plant.platform)}
                     </td>
                     <td className="px-4 py-4">
-                      <HealthBadge health={plant.health} />
+                      {reportOnly ? <span className="text-xs text-slate-400">CSV history</span> : <HealthBadge health={plant.health} />}
                     </td>
                     <td className="px-4 py-4 text-right text-xs text-slate-300">
-                      {formatKwh(plant.energyTodayKwh)}
+                      {reportOnly ? "--" : formatKwh(plant.energyTodayKwh)}
                     </td>
                     <td className="px-4 py-4 text-right text-xs">
                       {excluded ? (

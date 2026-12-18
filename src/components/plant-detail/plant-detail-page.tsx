@@ -1,3 +1,4 @@
+import { SOLIS_REPORT_CONNECTION_ID } from "@/lib/providers/solis/report";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { DataScope } from "@/lib/data";
@@ -74,6 +75,8 @@ export async function PlantDetailPage({
   const capacityMissing = ranking.excluded.some(
     (item) => item.id === plant.id,
   );
+  const reportOnly = plant.connectionId === SOLIS_REPORT_CONNECTION_ID;
+  const latestReport = stats.at(-1);
   const recordedDays = stats.length;
   const recordedEnergy = stats.reduce(
     (total, stat) => total + stat.energyKwh,
@@ -142,83 +145,92 @@ export async function PlantDetailPage({
             {showConnection ? (
               <ConnectionStatusBadge status={plant.connection.status} />
             ) : null}
-            <HealthBadge health={plant.health} />
+            {reportOnly ? <span className="text-xs text-slate-400">CSV history</span> : <HealthBadge health={plant.health} />}
           </div>
         </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
           <span>
-            {plant.lastReadingAt
+            {reportOnly
+              ? "Daily generation from imported Solis reports"
+              : plant.lastReadingAt
               ? `Last reading ${formatDateTime(plant.lastReadingAt)} · ${plant.timezone}`
               : "Waiting for the first reading"}
           </span>
-          <FreshnessBadge
-            lastAt={plant.lastReadingAt?.toISOString() ?? null}
-          />
+          {!reportOnly && <FreshnessBadge lastAt={plant.lastReadingAt?.toISOString() ?? null} />}
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {reportOnly ? (
         <StatCard
-          label="Current output"
-          value={
-            plant.powerKw === null ? (
-              "--"
-            ) : (
-              <AnimatedNumber
-                value={plant.powerKw}
-                decimals={1}
-                suffix=" kW"
-              />
-            )
-          }
-          hint={`${plant.health.charAt(0) + plant.health.slice(1).toLowerCase()} · ${formatKwp(plant.capacityKwp)}`}
-          tone={
-            plant.health === "FAULT" || plant.health === "OFFLINE"
-              ? "red"
-              : "green"
-          }
-          delay={0}
-        />
-        <StatCard
-          label="Energy today"
-          value={
-            <AnimatedNumber
-              value={plant.energyTodayKwh}
-              decimals={1}
-              suffix=" kWh"
-            />
-          }
-          hint="Since local midnight"
-          tone="blue"
-          delay={60}
-        />
-        <StatCard
-          label="This month"
-          value={
-            <AnimatedNumber
-              value={plant.energyMonthKwh}
-              decimals={1}
-              suffix=" kWh"
-            />
-          }
-          hint="Month to date"
+          label="Latest reported daily generation"
+          value={latestReport ? formatKwh(latestReport.energyKwh) : "No report yet"}
+          hint={latestReport ? formatDateKey(latestReport.date) : "Solis CSV report"}
           tone="solar"
-          delay={120}
         />
-        <StatCard
-          label="Lifetime"
-          value={
-            <AnimatedNumber
-              value={plant.energyTotalKwh}
-              decimals={1}
-              suffix=" kWh"
-            />
-          }
-          hint="All-time generation"
-          tone="green"
-          delay={180}
-        />
-      </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Current output"
+            value={
+              plant.powerKw === null ? (
+                "--"
+              ) : (
+                <AnimatedNumber
+                  value={plant.powerKw}
+                  decimals={1}
+                  suffix=" kW"
+                />
+              )
+            }
+            hint={`${plant.health.charAt(0) + plant.health.slice(1).toLowerCase()} · ${formatKwp(plant.capacityKwp)}`}
+            tone={
+              plant.health === "FAULT" || plant.health === "OFFLINE"
+                ? "red"
+                : "green"
+            }
+            delay={0}
+          />
+          <StatCard
+            label="Energy today"
+            value={
+              <AnimatedNumber
+                value={plant.energyTodayKwh}
+                decimals={1}
+                suffix=" kWh"
+              />
+            }
+            hint="Since local midnight"
+            tone="blue"
+            delay={60}
+          />
+          <StatCard
+            label="This month"
+            value={
+              <AnimatedNumber
+                value={plant.energyMonthKwh}
+                decimals={1}
+                suffix=" kWh"
+              />
+            }
+            hint="Month to date"
+            tone="solar"
+            delay={120}
+          />
+          <StatCard
+            label="Lifetime"
+            value={
+              <AnimatedNumber
+                value={plant.energyTotalKwh}
+                decimals={1}
+                suffix=" kWh"
+              />
+            }
+            hint="All-time generation"
+            tone="green"
+            delay={180}
+          />
+        </div>
+      )}
 
       <section className="animate-card-in rounded-2xl border border-white/10 bg-navy-900 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -240,7 +252,7 @@ export async function PlantDetailPage({
           <DetailFact label="Rank" value={rankValue} />
           <DetailFact
             label="Active alarms"
-            value={String(plant.activeAlarms)}
+            value={reportOnly ? "Unavailable" : String(plant.activeAlarms)}
           />
           <DetailFact
             label="Yesterday energy"
@@ -287,8 +299,8 @@ export async function PlantDetailPage({
               <PowerCurveChart points={powerPoints} />
             ) : (
               <EmptyState
-                title="No power readings today"
-                description="The curve appears after the vendor reports a realtime reading for this plant."
+                title={reportOnly ? "Live power unavailable" : "No power readings today"}
+                description={reportOnly ? "Solis CSV reports contain daily generation." : "The curve appears after the vendor reports a realtime reading for this plant."}
               />
             )}
           </div>
@@ -336,7 +348,7 @@ export async function PlantDetailPage({
           </span>
         </div>
         <div className="mt-4">
-          <AlarmHistory alarms={alarms} />
+          {reportOnly ? <p className="text-sm text-slate-400">Solis CSV reports do not include alarms.</p> : <AlarmHistory alarms={alarms} />}
         </div>
       </section>
     </div>

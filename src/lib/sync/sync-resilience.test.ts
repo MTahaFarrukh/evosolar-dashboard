@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   listPlants: vi.fn(),
   getRealtime: vi.fn(),
   getAlarms: vi.fn(),
+  supportsAlarms: true,
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -47,6 +48,7 @@ vi.mock("@/lib/providers", () => ({
     listPlants: mocks.listPlants,
     getRealtime: mocks.getRealtime,
     getAlarms: mocks.getAlarms,
+    supportsAlarms: mocks.supportsAlarms,
   }),
   clearProviderSession: vi.fn(),
 }));
@@ -90,6 +92,7 @@ function connectionDropped(): Prisma.PrismaClientKnownRequestError {
 const OPTIONS = { staggerMs: 0, force: true } as const;
 
 beforeEach(() => {
+  mocks.supportsAlarms = true;
   mocks.connectionFindUnique.mockResolvedValue({
     id: "conn-1",
     label: "Installer",
@@ -177,6 +180,20 @@ describe("sync resilience to database connection drops", () => {
     };
     expect(update.data.status).toBe("ERROR");
     expect(update.data.lastError).toContain("[redacted]");
+  });
+
+  it("leaves alarms untouched when the provider cannot retrieve them", async () => {
+    mocks.supportsAlarms = false;
+    const outcome = await syncConnection("conn-1", OPTIONS);
+    expect(outcome.status).toBe("OK");
+    expect(mocks.getAlarms).not.toHaveBeenCalled();
+    expect(mocks.alarmUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("preserves existing capacity and location when the provider omits them", async () => {
+    mocks.listPlants.mockResolvedValue([{ ...PLANT, capacityKwp: null, latitude: null, longitude: null }]);
+    await syncConnection("conn-1", OPTIONS);
+    expect(mocks.plantUpsert).toHaveBeenCalledWith(expect.objectContaining({ update: { name: PLANT.name } }));
   });
 
   it("retries the first connection lookup of a whole sync run", async () => {

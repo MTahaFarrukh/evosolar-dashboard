@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { FormState } from "@/lib/form-state";
 import { createConnectionAction } from "./actions";
 
@@ -13,10 +13,12 @@ export function ConnectionForm() {
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const [platform, setPlatform] = useState("FUSIONSOLAR");
 
   useEffect(() => {
     if (state?.success) {
       formRef.current?.reset();
+      setPlatform("FUSIONSOLAR");
     }
   }, [state]);
 
@@ -29,9 +31,7 @@ export function ConnectionForm() {
       <div>
         <h2 className="text-sm font-semibold text-white">Add connection</h2>
         <p className="mt-1 text-xs text-slate-500">
-          FusionSolar is available now. SolisCloud and GoodWe support is
-          coming soon. Credentials are encrypted before they are stored and are
-          never shown again.
+          GoodWe uses an unofficial read-only integration; alarms and history are not supported yet. Credentials are encrypted and never shown again.
         </p>
       </div>
 
@@ -40,14 +40,15 @@ export function ConnectionForm() {
           Platform
           <select
             name="platform"
-            defaultValue="FUSIONSOLAR"
+            value={platform}
+            onChange={(event) => setPlatform(event.target.value)}
             className={inputClass}
           >
             <option value="FUSIONSOLAR">FusionSolar</option>
             <option value="SOLIS" disabled>
               SolisCloud (coming soon)
             </option>
-            <option value="GOODWE" disabled>GoodWe (coming soon)</option>
+            <option value="GOODWE">GoodWe (unofficial)</option>
           </select>
         </label>
 
@@ -83,7 +84,7 @@ export function ConnectionForm() {
         </div>
 
         <label className="block text-xs font-medium text-slate-400">
-          System code
+          {platform === "GOODWE" ? "Browser account password" : "System code"}
           <input
             name="systemCode"
             type="password"
@@ -98,6 +99,7 @@ export function ConnectionForm() {
           Base URL <span className="text-slate-600">(leave blank for the approved endpoint)</span>
           <input
             name="baseUrl"
+            disabled={platform === "GOODWE"}
             type="url"
             maxLength={500}
             placeholder="https://intl.fusionsolar.huawei.com/thirdData"

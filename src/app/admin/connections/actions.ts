@@ -13,7 +13,7 @@ import type { ActionResult, FormState } from "@/lib/form-state";
 import { revalidateAdminViews } from "@/lib/revalidate";
 
 const createConnectionSchema = z.object({
-  platform: z.literal("FUSIONSOLAR"),
+  platform: z.enum(["FUSIONSOLAR", "GOODWE"]),
   label: z
     .string()
     .trim()
@@ -24,12 +24,12 @@ const createConnectionSchema = z.object({
   userName: z
     .string()
     .trim()
-    .min(1, "FusionSolar username is required.")
+    .min(1, "Username is required.")
     .max(200),
   systemCode: z
     .string()
     .trim()
-    .min(1, "FusionSolar system code is required.")
+    .min(1, "Password or system code is required.")
     .max(500),
 });
 
@@ -40,8 +40,8 @@ export async function createConnectionAction(
   const scope = await requireAdminDataScope();
   const platform = String(formData.get("platform") ?? "FUSIONSOLAR");
 
-  if (platform !== "FUSIONSOLAR") {
-    return { error: "Only FusionSolar is available in Phase 1." };
+  if (platform !== "FUSIONSOLAR" && platform !== "GOODWE") {
+    return { error: "This platform is not available yet." };
   }
 
   const regionValue = String(formData.get("region") ?? "");

@@ -35,17 +35,21 @@ describe("provider factory", () => {
     for (const platform of ["SOLIS", "GOODWE"] as const) {
       const adapter = createProviderAdapter({ ...connection, platform }, { mock: false });
       expect(adapter instanceof SolisAdapter || adapter instanceof GoodWeAdapter).toBe(true);
-      await expect(adapter.listPlants()).rejects.toBeInstanceOf(NotImplementedError);
+      if (platform === "SOLIS") {
+        await expect(adapter.listPlants()).rejects.toBeInstanceOf(NotImplementedError);
+      } else {
+        await expect(adapter.listPlants()).rejects.toThrow();
+      }
     }
   });
 
-  it("marks Solis and GoodWe as coming soon in metadata", () => {
+  it("advertises only implemented platforms", () => {
     const solis = PROVIDER_PLATFORMS.find((p) => p.id === "SOLIS");
     const goodwe = PROVIDER_PLATFORMS.find((p) => p.id === "GOODWE");
     const fusion = PROVIDER_PLATFORMS.find((p) => p.id === "FUSIONSOLAR");
 
     expect(solis?.available).toBe(false);
-    expect(goodwe?.available).toBe(false);
+    expect(goodwe?.available).toBe(true);
     expect(fusion?.available).toBe(true);
   });
 });

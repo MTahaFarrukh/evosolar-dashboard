@@ -12,6 +12,8 @@ const TIMEZONE = "Asia/Karachi";
 let syncRunning = false;
 let jobRunning = false;
 let jobsRecovered = false;
+let scheduledSyncPending = false;
+let shuttingDown = false;
 let inFlight = 0;
 
 function sleep(ms: number): Promise<void> {
@@ -62,11 +64,14 @@ function formatOutcome(outcome: {
 }
 
 async function runSync(trigger: string): Promise<void> {
-  if (syncRunning || jobRunning) {
-    console.log(`[worker] sync still running; skipping ${trigger} trigger`);
+  if (shuttingDown || syncRunning) return;
+  if (jobRunning) {
+    scheduledSyncPending = true;
+    console.log("[worker] scheduled sync deferred until manual processing finishes");
     return;
   }
 
+  scheduledSyncPending = false;
   syncRunning = true;
   inFlight += 1;
   console.log(`[worker] sync started (${trigger})`);
@@ -100,12 +105,17 @@ async function runVendorJobs(): Promise<void> {
       });
       jobsRecovered = true;
     }
-    while (!shuttingDown && await processNextVendorJob()) { /* drain queue */ }
+    while (!shuttingDown && !scheduledSyncPending) {
+      if (!(await processNextVendorJob())) break;
+    }
   } catch (error) {
     logJobFailure("manual request", error);
   } finally {
     jobRunning = false;
     inFlight -= 1;
+    if (scheduledSyncPending && !shuttingDown) {
+      void runSync("deferred schedule");
+    }
   }
 }
 
@@ -181,9 +191,7 @@ console.log(
     : "[worker] live providers enabled",
 );
 
-let shuttingDown = false;
-
-void runVendorJobs();
+void runSync("startup");
 void runRetention("startup");
 
 async function shutdown(signal: string): Promise<void> {

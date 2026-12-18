@@ -344,18 +344,29 @@ The user decided NOT to do these upfront and asked to be reminded when relevant.
 
 ## 10. Deployment plan
 
+See [the deployment runbook](DEPLOYMENT.md) for the one-VPS setup.
+
+**Next release decision (18 Dec 2026):** First prepare the dashboard and its
+single always-on worker for deployment. Review Supabase's current limits,
+backup and restore options, and total monthly cost before deciding whether to
+upgrade. No paid plan or purchase has been approved. Plan the public EvoSolar
+marketing site separately from the client dashboard, with the dashboard on a
+subdomain once the domain is ready.
+
+**Pilot checkpoint:** United Fabrics can see its three assigned plants.
+FusionSolar and GoodWe provide live readings, and the latest GoodWe PV reading
+was checked against SEMS+. Solis is using imported daily CSV history; live
+Solis API access is a later task.
+
 - **Worker must run on an always-on host**, never serverless and never on a
   laptop: small VPS (about 4 to 6 USD/month), an always-free cloud VM, or a
   paid container service. **Exactly one worker instance** (the in-memory lock and
   the vendor session are per process).
 - **Web app:** Vercel free tier or the same VPS (Node + reverse proxy).
   Set `AUTH_URL` to the public origin and `AUTH_TRUST_HOST=true` behind a proxy.
-- **Single owner of vendor sessions:** today "Test", "Sync now" and "Backfill
-  history" run vendor calls inside the web process, while the worker has its own
-  session. They can kick each other out (the adapter re-logs in once on 305, so
-  it recovers). Recommended: a small `Job` table where the web app enqueues
-  manual actions and the worker executes them, so only the worker talks to
-  vendors.
+- **Single owner of vendor sessions:** "Test", "Sync now", and "Backfill
+  history" enqueue jobs for the worker. Keep exactly one live worker against
+  these connections. The worker serializes scheduled sync and manual jobs.
 - **Database:** Supabase free is fine for development. Move to **Pro (about 25
   USD/month)** before real clients: free projects pause after about a week of
   inactivity, are limited to 500 MB, and have no automatic backups.

@@ -1,3 +1,4 @@
+import { SOLIS_REPORT_CONNECTION_ID } from "@/lib/providers/solis/report";
 import Link from "next/link";
 import type { PlantSummary } from "@/lib/data";
 import {
@@ -20,6 +21,7 @@ export function PlantCard({
   showClient?: boolean;
   delay?: number;
 }) {
+  const reportOnly = plant.connectionId === SOLIS_REPORT_CONNECTION_ID;
   return (
     <Link
       href={href}
@@ -42,7 +44,7 @@ export function PlantCard({
                 : plant.externalCode}
             </p>
           </div>
-          <HealthBadge health={plant.health} />
+          {reportOnly ? <span className="text-xs text-slate-400">CSV history</span> : <HealthBadge health={plant.health} />}
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-4">
@@ -59,7 +61,7 @@ export function PlantCard({
               Today
             </p>
             <p className="mt-1 text-lg font-semibold text-white">
-              {formatKwh(plant.energyTodayKwh)}
+              {reportOnly ? "--" : formatKwh(plant.energyTodayKwh)}
             </p>
           </div>
         </div>
@@ -80,20 +82,20 @@ export function PlantCard({
                   : "font-medium text-slate-300"
               }
             >
-              {plant.activeAlarms}
+              {reportOnly ? "--" : plant.activeAlarms}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500">Data</dt>
             <dd className="text-right font-medium">
-              <FreshnessBadge
+              {reportOnly ? "Daily reports" : <FreshnessBadge
                 lastAt={plant.lastReadingAt?.toISOString() ?? null}
                 title={
                   plant.lastReadingAt
                     ? `Last reading ${formatDateTime(plant.lastReadingAt)}`
                     : undefined
                 }
-              />
+              />}
             </dd>
           </div>
         </dl>

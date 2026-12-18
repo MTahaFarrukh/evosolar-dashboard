@@ -7,6 +7,7 @@ import {
   clearProviderSession,
   createProviderAdapter,
 } from "@/lib/providers";
+import { SOLIS_REPORT_CONNECTION_ID } from "@/lib/providers/solis/report";
 import { withConnectionLock } from "@/lib/providers/locks";
 import {
   NotImplementedError,
@@ -83,9 +84,9 @@ function dedupePlants(plants: NormalizedPlant[]): NormalizedPlant[] {
 function plantUpdate(plant: NormalizedPlant): Prisma.PlantUpdateInput {
   return {
     name: plant.name,
-    capacityKwp: plant.capacityKwp,
-    latitude: plant.latitude,
-    longitude: plant.longitude,
+    ...(plant.capacityKwp === null ? {} : { capacityKwp: plant.capacityKwp }),
+    ...(plant.latitude === null ? {} : { latitude: plant.latitude }),
+    ...(plant.longitude === null ? {} : { longitude: plant.longitude }),
   };
 }
 
@@ -198,7 +199,7 @@ async function syncAlarms(
   codes: string[],
   now: Date,
 ): Promise<number> {
-  if (codes.length === 0) return 0;
+  if (codes.length === 0 || adapter.supportsAlarms === false) return 0;
 
   const from = new Date(
     now.getTime() - ALARM_LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
@@ -310,7 +311,7 @@ export async function syncConnection(
       }),
     );
 
-    if (!connection) {
+    if (!connection || connectionId === SOLIS_REPORT_CONNECTION_ID) {
       return {
         connectionId,
         label: "unknown",
@@ -468,9 +469,10 @@ export async function syncAllConnections(
     prisma.connection.findMany({
       where: options.connectionId
         ? { id: options.connectionId }
-        : options.force
-          ? {}
-          : { status: { not: "AUTH_ERROR" } },
+        : {
+            id: { not: SOLIS_REPORT_CONNECTION_ID },
+            ...(options.force ? {} : { status: { not: "AUTH_ERROR" } }),
+          },
       orderBy: { createdAt: "asc" },
       select: { id: true },
     }),

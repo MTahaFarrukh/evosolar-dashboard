@@ -10,6 +10,7 @@ import {
 } from "@/lib/providers";
 import {
   ProviderAuthError,
+  ProviderError,
   ProviderRateLimitError,
 } from "@/lib/providers/types";
 import {
@@ -30,7 +31,7 @@ import {
 const BCRYPT_ROUNDS = 12;
 
 export type CreateConnectionInput = {
-  platform: "FUSIONSOLAR";
+  platform: "FUSIONSOLAR" | "GOODWE";
   label: string;
   region: string | null;
   baseUrl: string | null;
@@ -79,7 +80,7 @@ export async function createConnection(
     throw new DataAccessError("Connection label is too short.");
   }
   if (!input.userName.trim() || !input.systemCode) {
-    throw new DataAccessError("FusionSolar username and system code are required.");
+    throw new DataAccessError("Username and password or system code are required.");
   }
 
   const connection = await prisma.connection.create({
@@ -87,11 +88,10 @@ export async function createConnection(
       platform: input.platform,
       label,
       region: input.region?.trim() || null,
-      baseUrl: normalizeBaseUrl(input.baseUrl),
-      credentialsEnc: encryptJson({
-        userName: input.userName.trim(),
-        systemCode: input.systemCode,
-      }),
+      baseUrl: input.platform === "FUSIONSOLAR" ? normalizeBaseUrl(input.baseUrl) : null,
+      credentialsEnc: encryptJson(input.platform === "GOODWE"
+        ? { userName: input.userName.trim(), password: input.systemCode }
+        : { userName: input.userName.trim(), systemCode: input.systemCode }),
     },
     select: { id: true, label: true },
   });
@@ -176,10 +176,12 @@ export async function testConnection(
     return {
       ok: false,
       message:
-        status === "AUTH_ERROR"
-          ? "Authentication failed. Check the username and system code."
+        error instanceof ProviderError && error.platform === "GOODWE"
+          ? message
+          : status === "AUTH_ERROR"
+          ? "Authentication failed. Check the account credentials."
           : status === "RATE_LIMITED"
-            ? "FusionSolar is rate limiting requests. Try again shortly."
+            ? "The provider is rate limiting requests. Try again later."
             : "Connection test failed. Check the endpoint and credentials.",
     };
   }

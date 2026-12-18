@@ -43,6 +43,8 @@ export type NormalizedAlarm = {
 };
 
 export interface ProviderAdapter {
+  /** False means alarms are unavailable, not that every alarm is resolved. */
+  readonly supportsAlarms?: boolean;
   listPlants(): Promise<NormalizedPlant[]>;
   getRealtime(codes: string[]): Promise<NormalizedReading[]>;
   getAlarms(

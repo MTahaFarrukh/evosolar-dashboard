@@ -1,0 +1,22 @@
+[Unit]
+Description=EvoSolar dashboard
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=evosolar
+Group=evosolar
+WorkingDirectory=/opt/evosolar
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/evosolar/runtime.env
+ExecStart=/usr/bin/node /opt/evosolar/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

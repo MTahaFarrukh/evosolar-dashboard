@@ -1,3 +1,4 @@
+import { SOLIS_REPORT_CONNECTION_ID } from "@/lib/providers/solis/report";
 import { requireAdminDataScope } from "@/lib/authz";
 import { listConnections } from "@/lib/data";
 import { formatDateTime, formatPlatform } from "@/lib/format";
@@ -74,10 +75,14 @@ export default async function ConnectionsPage() {
                   </p>
                 ) : null}
 
-                <ConnectionActions
-                  connectionId={connection.id}
-                  connectionLabel={connection.label}
-                />
+                {connection.id === SOLIS_REPORT_CONNECTION_ID ? (
+                  <p className="mt-4 text-xs text-slate-400">Daily history from CSV reports</p>
+                ) : (
+                  <ConnectionActions
+                    connectionId={connection.id}
+                    connectionLabel={connection.label}
+                  />
+                )}
               </article>
             ))
           )}
