@@ -107,7 +107,7 @@ export async function testConnection(
 
   const connection = await withDbRetry(() =>
     prisma.connection.findUnique({
-      where: { id: connectionId },
+      where: { id: connectionId, ownerClientId: null },
       select: {
         id: true,
         platform: true,
@@ -195,7 +195,7 @@ export async function backfillConnectionNow(
 
   const connection = await withDbRetry(() =>
     prisma.connection.findUnique({
-      where: { id: connectionId },
+      where: { id: connectionId, ownerClientId: null },
       select: { id: true },
     }),
   );
@@ -215,7 +215,7 @@ export async function syncConnectionNow(
 
   const connection = await withDbRetry(() =>
     prisma.connection.findUnique({
-      where: { id: connectionId },
+      where: { id: connectionId, ownerClientId: null },
       select: { id: true },
     }),
   );
@@ -235,7 +235,7 @@ export async function deleteConnection(
 
   const connection = await withDbRetry(() =>
     prisma.connection.findUnique({
-      where: { id: connectionId },
+      where: { id: connectionId, ownerClientId: null },
       select: { id: true },
     }),
   );
@@ -323,7 +323,7 @@ export async function assignPlantToClient(
 
   const result = await withDbRetry(() =>
     prisma.plant.updateMany({
-      where: { id: input.plantId },
+      where: { id: input.plantId, connection: { ownerClientId: null } },
       data: { clientId },
     }),
   );

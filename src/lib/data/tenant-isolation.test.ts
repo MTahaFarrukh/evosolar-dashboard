@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Role } from "@prisma/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   DataAccessError,
   getAllRankings,
@@ -12,9 +12,14 @@ import {
   listAlarms,
   listClients,
   listConnections,
+  listPrivateConnections,
   listPlants,
   type DataScope,
 } from "@/lib/data";
+import { assignPlantToClient, deleteConnection } from "@/lib/data/admin";
+import { encryptJson } from "@/lib/encryption";
+import { MockAdapter } from "@/lib/providers/mock";
+import { syncConnection } from "@/lib/sync/sync";
 import { prisma } from "@/lib/prisma";
 import { dateOnlyToUtc, getPreviousLocalDate } from "@/lib/time";
 
@@ -313,6 +318,45 @@ describeWithDatabase("data access tenant isolation", () => {
       plantId: plantB1Id,
     });
     expect(crossTenantAlarms).toEqual([]);
+  });
+
+  it("syncs only the selected private station and excludes it from fleet access", async () => {
+    const id = randomUUID();
+    const [station] = await new MockAdapter(id).listPlants();
+    if (!station) throw new Error("Missing mock station");
+    vi.stubEnv("MOCK_PROVIDERS", "true");
+    vi.stubEnv("ENCRYPTION_KEY", "a".repeat(64));
+    try {
+      await prisma.connection.create({ data: {
+        id, ownerClientId: clientAId, privateStationCode: station.externalCode,
+        platform: "FUSIONSOLAR", label: "Private account", credentialsEnc: encryptJson({}),
+      } });
+      const result = await syncConnection(id, { staggerMs: 0, now });
+      expect(result).toMatchObject({ status: "OK", plants: 1, label: "Private connection" });
+      expect(result.readings).toBeGreaterThan(0);
+      const [plant] = await prisma.plant.findMany({ where: { connectionId: id } });
+      if (!plant) throw new Error("Private plant was not imported");
+      expect(plant).toMatchObject({ clientId: clientAId, externalCode: station.externalCode });
+      expect(await getPlantDetail(clientScope(clientAId), plant.id)).not.toBeNull();
+      expect(await getPlantDetail(clientScope(clientBId), plant.id)).toBeNull();
+      expect(await getPlantDetail(adminScope, plant.id)).toBeNull();
+      expect(await getPlantReadings(adminScope, plant.id)).toEqual([]);
+      const admin = await getDashboardData(adminScope, { now });
+      expect(admin.plants.some((item) => item.id === plant.id)).toBe(false);
+      expect(admin.rankings.lifetime.ranked.some((item) => item.id === plant.id)).toBe(false);
+      expect((await listClients(adminScope)).find((client) => client.id === clientAId)?.plantCount).toBe(2);
+      expect((await listConnections(adminScope)).some((row) => row.id === id)).toBe(false);
+      expect(await listPrivateConnections(clientScope(clientBId))).toEqual([]);
+      const privateConnections = await listPrivateConnections(clientScope(clientAId));
+      expect(privateConnections).toEqual([expect.objectContaining({ id, plantCount: 1 })]);
+      expect(privateConnections[0]).not.toHaveProperty("credentialsEnc");
+      await expect(deleteConnection(adminScope, id)).rejects.toThrow("Connection not found");
+      await expect(assignPlantToClient(adminScope, { plantId: plant.id, clientId: clientBId }))
+        .rejects.toThrow("Plant not found");
+    } finally {
+      await prisma.connection.deleteMany({ where: { id } });
+      vi.unstubAllEnvs();
+    }
   });
 
   it("charts only the client's own completed days and preserves gaps", async () => {

@@ -92,6 +92,11 @@ export async function enqueueConnectionJobAction(connectionId: string, type: Ven
     return { ok: false, message: "Invalid request." };
   }
   try {
+    const connection = await prisma.connection.findUnique({
+      where: { id: connectionId, ownerClientId: null },
+      select: { id: true },
+    });
+    if (!connection) return { ok: false, message: "Connection not found." };
     const job = await prisma.vendorJob.create({ data: { connectionId, type }, select: { id: true } });
     return { ok: true, message: "Queued. Waiting for the worker.", jobId: job.id };
   } catch {
@@ -101,7 +106,7 @@ export async function enqueueConnectionJobAction(connectionId: string, type: Ven
 
 export async function getConnectionJobAction(jobId: string): Promise<{ status: string; message: string | null }> {
   await requireAdminDataScope();
-  const job = await prisma.vendorJob.findUnique({ where: { id: jobId }, select: { status: true, message: true } });
+  const job = await prisma.vendorJob.findUnique({ where: { id: jobId, connection: { ownerClientId: null } }, select: { status: true, message: true } });
   return job ?? { status: "FAILED", message: "Request no longer exists." };
 }
 

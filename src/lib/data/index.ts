@@ -54,14 +54,17 @@ function clientIdFromScope(scope: DataScope): string | null {
 
 function plantWhere(scope: DataScope): Prisma.PlantWhereInput {
   const clientId = clientIdFromScope(scope);
-  return clientId === null ? {} : { clientId };
+  if (clientId === null) return { connection: { ownerClientId: null } };
+  return {
+    clientId,
+    connection: { OR: [{ ownerClientId: null }, { ownerClientId: clientId }] },
+  };
 }
 
 function plantRelationWhere(
   scope: DataScope,
-): { plant: Prisma.PlantWhereInput } | Record<string, never> {
-  const where = plantWhere(scope);
-  return Object.keys(where).length > 0 ? { plant: where } : {};
+): { plant: Prisma.PlantWhereInput } {
+  return { plant: plantWhere(scope) };
 }
 
 export function assertAdminScope(scope: DataScope): void {
@@ -648,7 +651,18 @@ export async function listConnections(
 ): Promise<ConnectionListItem[]> {
   assertAdminScope(scope);
 
+  return readConnections({ ownerClientId: null });
+}
+
+export async function listPrivateConnections(scope: DataScope): Promise<ConnectionListItem[]> {
+  const clientId = clientIdFromScope(scope);
+  if (clientId === null) throw new DataAccessError("Client access required");
+  return readConnections({ ownerClientId: clientId });
+}
+
+async function readConnections(where: Prisma.ConnectionWhereInput): Promise<ConnectionListItem[]> {
   const rows = await prisma.connection.findMany({
+    where,
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -692,11 +706,12 @@ export async function listClients(
         select: { id: true, email: true },
       },
       plants: {
+        where: plantWhere(scope),
         orderBy: { name: "asc" },
         select: { id: true, name: true, externalCode: true },
       },
       _count: {
-        select: { plants: true, users: true },
+        select: { plants: { where: plantWhere(scope) }, users: true },
       },
     },
   });
@@ -718,7 +733,7 @@ export async function listUnassignedPlants(
   assertAdminScope(scope);
 
   const rows = await prisma.plant.findMany({
-    where: { clientId: null },
+    where: { clientId: null, ...plantWhere(scope) },
     orderBy: { name: "asc" },
     select: plantSummarySelect,
   });

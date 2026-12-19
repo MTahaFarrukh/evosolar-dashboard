@@ -23,6 +23,8 @@ type ShellProps = {
 export function OverviewShell({ email, children, pathname, adminNav }: ShellProps) {
   const home = adminNav ? "/admin" : "/dashboard";
   const detail = pathname.startsWith(home + "/plants/");
+  const connections = pathname === "/dashboard/connections";
+  const overview = pathname === "/dashboard";
   const account = useRef<HTMLDetailsElement>(null);
   const [section, setSection] = useState("overview");
 
@@ -45,7 +47,7 @@ export function OverviewShell({ email, children, pathname, adminNav }: ShellProp
   }, []);
 
   return (
-    <div id="overview" className="portal" data-admin={!!adminNav} data-detail={detail}>
+    <div id="overview" className="portal" data-admin={!!adminNav} data-detail={detail || connections}>
       <header className="portal-bar">
         <div className="portal-width">
           <Link className="wordmark" href={home}>
@@ -57,16 +59,19 @@ export function OverviewShell({ email, children, pathname, adminNav }: ShellProp
                 aria-current={pathname === href || (detail && href === "/admin/plants") ? "page" : undefined}>
                 {label}
               </Link>
-            )) : sections.map(([id, title, icon]) => (
-              <a key={id} href={detail ? `/dashboard#${id}` : `#${id}`}
-                aria-current={(detail ? id === "plants" : section === id) ? "location" : undefined}>
+            )) : <>
+            {sections.map(([id, title, icon]) => (
+              <a key={id} href={overview ? `#${id}` : `/dashboard#${id}`}
+                aria-current={(detail ? id === "plants" : overview && section === id) ? "location" : undefined}>
                 <Icon name={icon} />{title}
               </a>
             ))}
+            <Link href="/dashboard/connections" aria-current={connections ? "page" : undefined}>Connections</Link>
+            </>}
           </nav>
           <div className="portal-tools">
             <ThemeSwitch />
-            <a className="icon-button" href={adminNav ? "/admin/alarms" : "#alarms"} aria-label="View alarms"><Icon name="bell" size={21} /></a>
+            <a className="icon-button" href={adminNav ? "/admin/alarms" : connections ? "/dashboard#alarms" : "#alarms"} aria-label="View alarms"><Icon name="bell" size={21} /></a>
             <details ref={account} onKeyDown={(event) => {
               if (event.key === "Escape" && account.current) {
                 account.current.open = false;

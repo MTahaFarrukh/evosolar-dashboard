@@ -49,7 +49,7 @@
 .portal-bar .portal-width { height: 74px; gap: clamp(24px, 5vw, 76px); }
 .wordmark { font-size: 24px; font-weight: 750; letter-spacing: -1.1px; gap: 9px; }
 .wordmark svg { color: #ffab0e; }
-.portal[data-admin="false"][data-detail="false"]:not(:has(#performance)) :is(nav, a[href="#alarms"]) { display: none; }
+.portal[data-admin="false"][data-detail="false"]:not(:has(#performance)) :is(nav a[href="#performance"], a[href="#alarms"]) { display: none; }
 .portal nav { height: 100%; gap: clamp(18px, 2.6vw, 42px); }
 .portal nav a {
   position: relative;
@@ -508,4 +508,9 @@
 .portal :is(.portal-form, .connection-actions) p[role="status"] { color: var(--green); }
 @media (max-width: 710px) {
   .portal-form :is(input, select), .portal .assignment select, .alarm-controls select { font-size: 16px; }
+}
+
+@media (max-width: 710px) {
+  .portal[data-admin="false"] nav a { font-size: clamp(11px, 2.9vw, 13px); }
+  .portal[data-admin="false"] nav svg { display: none; }
 }

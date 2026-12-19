@@ -97,6 +97,7 @@ function safeNumber(value: number): number {
 async function upsertPlants(
   connectionId: string,
   plants: NormalizedPlant[],
+  ownerClientId: string | null,
 ): Promise<Array<{ id: string; externalCode: string }>> {
   if (plants.length === 0) return [];
 
@@ -113,13 +114,16 @@ async function upsertPlants(
           },
           create: {
             connectionId,
+            clientId: ownerClientId,
             externalCode: plant.externalCode,
             name: plant.name,
             capacityKwp: plant.capacityKwp,
             latitude: plant.latitude,
             longitude: plant.longitude,
           },
-          update: plantUpdate(plant),
+          update: ownerClientId
+            ? { ...plantUpdate(plant), client: { connect: { id: ownerClientId } } }
+            : plantUpdate(plant),
           select: { id: true, externalCode: true },
         }),
       ),
@@ -307,6 +311,8 @@ export async function syncConnection(
           baseUrl: true,
           credentialsEnc: true,
           status: true,
+          ownerClientId: true,
+          privateStationCode: true,
         },
       }),
     );
@@ -327,7 +333,7 @@ export async function syncConnection(
     if (!options.force && connection.status === "AUTH_ERROR") {
       return {
         connectionId,
-        label: connection.label,
+        label: connection.ownerClientId ? "Private connection" : connection.label,
         platform: connection.platform,
         status: "SKIPPED",
         plants: 0,
@@ -354,7 +360,13 @@ export async function syncConnection(
         credentials,
       });
 
-      const normalizedPlants = dedupePlants(await adapter.listPlants());
+      const discovered = dedupePlants(await adapter.listPlants());
+      const normalizedPlants = connection.privateStationCode
+        ? discovered.filter((plant) => plant.externalCode === connection.privateStationCode)
+        : discovered;
+      if (connection.privateStationCode && normalizedPlants.length === 0) {
+        throw new Error("The selected plant is unavailable to this API account.");
+      }
 
       if (staggerMs > 0 && normalizedPlants.length > 0) {
         await sleep(staggerMs);
@@ -363,6 +375,7 @@ export async function syncConnection(
       const upsertedPlants = await upsertPlants(
         connection.id,
         normalizedPlants,
+        connection.ownerClientId,
       );
       plants = upsertedPlants.length;
       const codes = upsertedPlants.map((plant) => plant.externalCode);
@@ -396,7 +409,7 @@ export async function syncConnection(
 
       return {
         connectionId: connection.id,
-        label: connection.label,
+        label: connection.ownerClientId ? "Private connection" : connection.label,
         platform: connection.platform,
         status: "OK",
         plants,
@@ -411,7 +424,7 @@ export async function syncConnection(
       if (isTransientDbError(error)) {
         return {
           connectionId: connection.id,
-          label: connection.label,
+          label: connection.ownerClientId ? "Private connection" : connection.label,
           platform: connection.platform,
           status: "DB_ERROR",
           plants,
@@ -443,14 +456,14 @@ export async function syncConnection(
 
       return {
         connectionId: connection.id,
-        label: connection.label,
+        label: connection.ownerClientId ? "Private connection" : connection.label,
         platform: connection.platform,
         status,
         plants,
         readings,
         alarms,
         dailyStats,
-        error: lastError,
+        error: connection.ownerClientId ? "Private connection sync failed." : lastError,
       };
     }
   });

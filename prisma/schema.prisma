@@ -46,6 +46,7 @@ model Client {
 
   users  User[]
   plants Plant[]
+  privateConnections Connection[]
 }
 
 model User {
@@ -74,10 +75,15 @@ model Connection {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
+  ownerClientId String?
+  privateStationCode String?
+  ownerClient Client? @relation(fields: [ownerClientId], references: [id], onDelete: Restrict)
+
   plants Plant[]
   jobs   VendorJob[]
 
   @@index([platform])
+  @@unique([ownerClientId, privateStationCode])
 }
 
 model Plant {
